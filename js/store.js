@@ -221,12 +221,15 @@ const pad = (n) => String(n).padStart(2, '0');
 const ymOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 
 /** מגדיר/מבטל הפקדה חודשית אוטומטית לנכס בלי כמות. ההפקדה של החודש הנוכחי נחשבת כבר כלולה ביתרה אם היום עבר את יום ההפקדה. */
+/** הפקדה חודשית: קרנות/פנסיה. קנייה חודשית: קריפטו */
+export const monthlyOk = (a) => !ASSET_TYPES[a.type].qty || a.type === 'crypto';
+
 export function setMonthly(assetId, monthly, today = new Date()) {
   const a = getAsset(assetId);
-  if (!a || ASSET_TYPES[a.type].qty) return { ok: false, error: 'לא רלוונטי לנכס הזה' };
+  if (!a || !monthlyOk(a)) return { ok: false, error: 'לא רלוונטי לנכס הזה' };
   if (!monthly) { mutate(() => { a.monthly = null; }); return { ok: true }; }
   const amount = Number(monthly.amount), day = Math.round(Number(monthly.day));
-  if (!(amount > 0) || amount > MAX_AMOUNT) return { ok: false, error: 'סכום הפקדה לא תקין' };
+  if (!(amount > 0) || amount > MAX_AMOUNT) return { ok: false, error: a.type === 'crypto' ? 'סכום קנייה לא תקין' : 'סכום הפקדה לא תקין' };
   if (!(day >= 1 && day <= 28)) return { ok: false, error: 'יום בחודש בין 1 ל־28' };
   const prev = new Date(today.getFullYear(), today.getMonth() - 1, 1);
   const last = today.getDate() >= day ? ymOf(today) : ymOf(prev);
@@ -263,6 +266,53 @@ export function applyMonthlyDeposits(today = new Date()) {
     for (const p of plans) {
       data.transactions.push(...p.txs);
       Object.assign(p.a, p.cur, { monthly: { ...p.a.monthly, last: p.lastApplied }, balanceAt: p.a.balanceAt });
+    }
+  });
+  return plans.reduce((n, p) => n + p.txs.length, 0);
+}
+
+/** קניות חודשיות של קריפטו שהגיע זמנן: [{ assetId, symbol, currency, ym, date, amount }] עד 24 חודשים אחורה */
+export function dueMonthlyBuys(today = new Date()) {
+  const out = [];
+  for (const a of data.assets) {
+    const m = a.monthly;
+    if (a.type !== 'crypto' || !m || !a.ticker) continue;
+    const [ly, lm] = m.last.split('-').map(Number);
+    for (let i = ly * 12 + (lm - 1) + 1, n = 0; n < 24; i++, n++) {
+      const y = Math.floor(i / 12), mo = i % 12;
+      if (new Date(y, mo, m.day) > today) break;
+      out.push({ assetId: a.id, symbol: a.ticker.toUpperCase(), currency: a.currency, ym: `${y}-${pad(mo + 1)}`, date: `${y}-${pad(mo + 1)}-${pad(m.day)}`, amount: m.amount });
+    }
+  }
+  return out;
+}
+
+/** רושם קניות חודשיות. items = תוצאות dueMonthlyBuys עם price (במטבע הנכס), לפי הסדר. מחזיר כמה נרשמו. */
+export function applyMonthlyBuys(items) {
+  const byAsset = new Map();
+  for (const it of items) if (it.price > 0) (byAsset.get(it.assetId) ?? byAsset.set(it.assetId, []).get(it.assetId)).push(it);
+  const plans = [];
+  let seq = Math.max(Date.now(), data.transactions.reduce((m, t) => Math.max(m, t.createdAt), 0) + 1);
+  for (const [id, list] of byAsset) {
+    const a = getAsset(id);
+    if (!a?.monthly) continue;
+    let cur = { ...a }, last = a.monthly.last;
+    const txs = [];
+    for (const it of list) {
+      if (it.ym <= last) continue;
+      const price = Math.round(it.price * 1e6) / 1e6;
+      const quantity = Math.round((it.amount / price) * 1e8) / 1e8;
+      const res = buildTransaction(cur, { type: 'buy', quantity, price }, { date: it.date, note: 'קנייה חודשית אוטומטית', now: seq++ });
+      if (!res.ok) break;
+      txs.push(res.tx); cur = res.asset; last = it.ym;
+    }
+    if (txs.length) plans.push({ a, txs, cur, last });
+  }
+  if (!plans.length) return 0;
+  mutate(() => {
+    for (const p of plans) {
+      data.transactions.push(...p.txs);
+      Object.assign(p.a, p.cur, { monthly: { ...p.a.monthly, last: p.last } });
     }
   });
   return plans.reduce((n, p) => n + p.txs.length, 0);
@@ -381,6 +431,7 @@ export function exportBackup() {
 
 export function markBackedUp() {
   device.lastBackupAt = Date.now();
+  device.backupCounts = counts();
   persistDevice();
   emit();
 }
@@ -403,10 +454,23 @@ export function clearAll() {
   mutate(() => { data = emptyData(); });
 }
 
+const counts = () => ({ a: data.accounts.length, s: data.assets.length, t: data.transactions.length });
+
+/** כמה פריטים (חשבונות, נכסים, פעולות) נוספו או נמחקו מאז הגיבוי האחרון */
+export function changesSinceBackup() {
+  const b = device.backupCounts;
+  const c = counts();
+  if (!b) return c.a + c.s + c.t;
+  return Math.abs(c.a - b.a) + Math.abs(c.s - b.s) + Math.abs(c.t - b.t);
+}
+
 export const backupOverdue = () => {
   if (!data.assets.length || data.settings.demo) return false;
   const t = device.lastBackupAt;
-  return !t || Date.now() - t > 30 * 86400000;
+  if (!t) return true;
+  const age = Date.now() - t;
+  const changes = changesSinceBackup();
+  return (age > 14 * 86400000 && changes > 0) || age > 45 * 86400000 || changes >= 15;
 };
 
 export const lastSaveError = () => lastError;

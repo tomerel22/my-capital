@@ -1,6 +1,6 @@
 /* Service Worker – עבודה מלאה בלי אינטרנט.
    כל קבצי האפליקציה נשמרים במטמון בהתקנה. כדי לפרסם עדכון, מעלים את VERSION. */
-const VERSION = '1.9.0';
+const VERSION = '2.0.0';
 const CACHE = `my-capital-${VERSION}`;
 
 const ASSETS = [
@@ -14,16 +14,22 @@ const ASSETS = [
   'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png',
   'js/app.js',
+  'js/backup.js',
   'js/charts.js',
+  'js/classify.js',
   'js/components.js',
+  'js/dca.js',
   'js/demo.js',
   'js/finance.js',
   'js/forms.js',
   'js/format.js',
   'js/icons.js',
   'js/importText.js',
+  'js/insights.js',
+  'js/institutions.js',
   'js/ocr.js',
   'js/prices.js',
+  'js/promptBuilder.js',
   'js/rateSync.js',
   'js/quoteSync.js',
   'js/router.js',
@@ -36,6 +42,7 @@ const ASSETS = [
   'js/views/asset.js',
   'js/views/dashboard.js',
   'js/views/importer.js',
+  'js/views/invest.js',
   'js/views/lock.js',
   'js/views/onboarding.js',
   'js/views/portfolio.js',

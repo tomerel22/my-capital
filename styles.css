@@ -669,3 +669,63 @@ body.is-covered::after { content: ""; position: fixed; inset: 0; z-index: 90; ba
 .import__cur { min-width: 32px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--fill); color: var(--text); font-size: 15px; font-weight: 600; }
 .import__name { margin-top: 8px; }
 .tiles--quick { grid-template-columns: repeat(2, 1fr); margin-bottom: 16px; }
+
+/* ───────── באנרים בראש מסך הבית ───────── */
+.note--top { margin-top: 0; margin-bottom: 12px; }
+.btn--small { min-height: 36px; padding: 0 16px; font-size: 15px; border-radius: 10px; margin-top: 8px; }
+
+/* ───────── אווטארים של גופים ומטבעות ───────── */
+.avatar--acct { background: var(--fill); color: var(--text-2); }
+.brand { font-weight: 700; letter-spacing: 0; line-height: 1; font-size: 16px; font-family: var(--font); }
+.brand--2 { font-size: 13px; }
+.brand--3 { font-size: 11px; }
+.avatar--lg.brand { font-size: 24px; }
+.avatar--lg.brand--2 { font-size: 19px; }
+.avatar--lg.brand--3 { font-size: 15px; }
+.accrow__head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.accrow__head .accrow__top { flex: 1; margin-bottom: 0; min-width: 0; }
+.ghead__lead { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.detected { display: flex; align-items: center; gap: 10px; padding: 4px 16px 10px; font-size: 13.5px; color: var(--text-2); }
+.detected .avatar { width: 28px; height: 28px; border-radius: 8px; }
+
+/* ───────── מסקנות וגרפים ───────── */
+.insights { display: flex; flex-direction: column; gap: 8px; }
+.insight { display: flex; gap: 12px; padding: 14px; border-radius: var(--radius); background: var(--surface); }
+.insight__ic { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(10, 98, 230, 0.1); color: var(--accent); }
+.insight--warn .insight__ic { background: rgba(242, 166, 0, 0.18); }
+.insight--good .insight__ic { background: var(--pos-bg); }
+.insight--warn .insight__ic { color: var(--warn); }
+.insight--good .insight__ic { color: var(--pos); }
+.insight__title { font-size: 15.5px; font-weight: 600; line-height: 1.35; }
+.insight__text { margin: 3px 0 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.insights .foot { margin-top: 4px; }
+.hbar { padding: 12px 16px; }
+.hbar + .hbar { border-top: 0.5px solid var(--line); }
+.hbar__top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 15px; }
+.hbar__name { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar__val { color: var(--text-2); flex: none; font-variant-numeric: tabular-nums; }
+.card--about { padding: 16px; }
+.about__tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tag { padding: 3px 10px; border-radius: 999px; background: var(--fill); font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.about__name { font-size: 17px; font-weight: 600; }
+.about__text { margin: 4px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--text-2); }
+.card--about .foot { margin: 10px 0 0; padding: 0; }
+
+/* ───────── לאן להשקיע ───────── */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { padding: 9px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 14.5px; font-weight: 500; color: var(--text); transition: background 0.15s, color 0.15s; }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.invest__notebox { padding: 6px 12px; }
+.invest__notes { width: 100%; min-height: 56px; border: 0; background: transparent; resize: none; padding: 8px 4px; font: inherit; font-size: 16px; color: var(--text); text-align: start; }
+.invest__box { background: var(--surface); border-radius: var(--radius); padding: 10px; }
+.invest__out { width: 100%; min-height: 260px; border: 0; background: transparent; resize: vertical; font: inherit; font-size: 13.5px; line-height: 1.55; color: var(--text); text-align: start; }
+.invest__meta { margin: 4px 4px 0; padding: 0; }
+.invest__actions { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.screen--invest .note { margin-top: 20px; }
+.cta { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); }
+.cta:active { background: var(--fill); }
+.cta__ic { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.cta__main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cta__title { font-size: 17px; font-weight: 600; }
+.cta__sub { font-size: 13.5px; color: var(--text-2); }
+.card--chart .strip { align-self: stretch; width: 100%; height: 14px; border-radius: 7px; margin: 8px 0 14px; }

@@ -54,22 +54,23 @@ export function openMonthlySheet(assetId) {
     i.value = val ?? '';
     return i;
   };
-  const amount = mk('0', a.monthly?.amount, 'סכום הפקדה חודשית');
+  const buy = a.type === 'crypto';
+  const amount = mk('0', a.monthly?.amount, buy ? 'סכום קנייה חודשית' : 'סכום הפקדה חודשית');
   const day = mk('1', a.monthly?.day ?? 1, 'יום בחודש');
   const err = h('div', { class: 'field__error', role: 'alert' });
   const row = (label, input, suffix) => h('div', { class: 'field' }, h('label', { class: 'field__row' }, h('span', { class: 'field__label' }, label), h('span', { class: 'field__control' }, input, suffix ? h('span', { class: 'field__suffix' }, suffix) : null)));
   const form = h('form', { class: 'form', novalidate: true },
     h('div', { class: 'group group--form' }, row('סכום', amount, a.currency === 'USD' ? '$' : '₪'), row('ביום בחודש', day)),
     err,
-    h('p', { class: 'group-note' }, 'ההפקדה נרשמת אוטומטית בכל חודש (ביום 1 עד 28), ומגדילה את ההון המושקע ואת היתרה באותו סכום, כך שהיא לא נחשבת רווח. כשתעדכן יתרה מהדוח, האפליקציה תחשב את התשואה בפועל.'),
+    h('p', { class: 'group-note' }, buy ? 'בכל חודש, ביום שבחרת, תירשם קנייה בסכום הזה לפי מחיר המטבע באותו יום. הקנייה מגדילה את הכמות ואת ההון המושקע. אם אין חיבור, היא תיסגר בפתיחה הבאה של האפליקציה.' : 'ההפקדה נרשמת אוטומטית בכל חודש (ביום 1 עד 28), ומגדילה את ההון המושקע ואת היתרה באותו סכום, כך שהיא לא נחשבת רווח. כשתעדכן יתרה מהדוח, האפליקציה תחשב את התשואה בפועל.'),
     button({ label: 'שמירה', type: 'submit' }),
-    a.monthly ? button({ label: 'ביטול ההפקדה האוטומטית', kind: 'danger', onClick: () => { store.setMonthly(a.id, null); toast('ההפקדה האוטומטית בוטלה'); sheet.close(); } }) : null);
-  const sheet = openSheet({ title: 'הפקדה חודשית אוטומטית', content: form });
+    a.monthly ? button({ label: buy ? 'ביטול הקנייה האוטומטית' : 'ביטול ההפקדה האוטומטית', kind: 'danger', onClick: () => { store.setMonthly(a.id, null); toast(buy ? 'הקנייה האוטומטית בוטלה' : 'ההפקדה האוטומטית בוטלה'); sheet.close(); } }) : null);
+  const sheet = openSheet({ title: buy ? 'קנייה חודשית אוטומטית' : 'הפקדה חודשית אוטומטית', content: form });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const r = store.setMonthly(a.id, { amount: parseNum(amount.value), day: parseNum(day.value) });
     if (!r.ok) { err.textContent = r.error; return; }
-    toast('נשמר. ההפקדה תירשם אוטומטית', { kind: 'success' });
+    toast(buy ? 'נשמר. הקנייה תירשם אוטומטית' : 'נשמר. ההפקדה תירשם אוטומטית', { kind: 'success' });
     sheet.close();
   });
 }

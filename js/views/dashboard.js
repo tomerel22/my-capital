@@ -5,9 +5,54 @@ import { fmtDateShort, fmtMoney, fmtPct, fmtWhen } from '../format.js';
 import { donut, strip, bar } from '../charts.js';
 import { emptyState, group, listRow, noteCard, pnlClass, screen, section } from '../components.js';
 import { openRateSheet, openNewTxSheet } from '../sheets.js';
-import { navigate } from '../router.js';
+import { accountAvatar } from '../institutions.js';
+import { navigate, rerender } from '../router.js';
+import { doExport, isStandalone } from '../backup.js';
+import { analyze, buildInsights } from '../insights.js';
+import { CATEGORIES, REGIONS } from '../classify.js';
+import { openInstallSheet } from './settings.js';
 
 const TYPE_COLOR = (k) => `var(--c-${k})`;
+const REGION_COLOR = { us: 'var(--c-stock)', il: 'var(--c-bond)', world: 'var(--c-pension)', mixed: 'var(--c-hishtalmut)', crypto: 'var(--c-crypto)', commodity: 'var(--c-cash)' };
+const CUR_COLOR = { USD: 'var(--c-stock)', ILS: 'var(--c-bond)' };
+const REGION_LABEL = { ...REGIONS, world: 'עולם (שווקים אחרים)' };
+
+/** תרשים עוגה עם מקרא לחיץ. rows: [{key,label,color,value,share}] */
+function donutCard(rows, ariaLabel, totalText) {
+  const segs = rows.map((r) => ({ key: r.key, value: r.value, color: r.color, label: r.label, share: r.share }));
+  const d = donut(segs, {
+    ariaLabel,
+    center: (active) => active
+      ? { label: active.label, value: fmtPct(active.share, { sign: false }), sub: fmtMoney(active.value, 'ILS') }
+      : { label: 'סה״כ', value: totalText },
+  });
+  const legend = h('ul', { class: 'legend' }, rows.map((r) => h('li', null,
+    h('button', { class: 'legend__item', type: 'button', onclick: () => d.setActiveKey(r.key) },
+      h('span', { class: 'legend__dot', style: { background: r.color } }),
+      h('span', { class: 'legend__name' }, r.label),
+      h('span', { class: 'legend__pct' }, fmtPct(r.share, { sign: false })),
+      h('span', { class: 'legend__val' }, fmtMoney(r.value, 'ILS'))))));
+  return h('div', { class: 'card card--chart' }, d.el, legend);
+}
+
+/** עד 6 פריטים: האחרים מתקפלים ל"אחר" (הפלטה מאומתת ל־6 צבעים) */
+function foldRows(rows, max = 6, mk) {
+  if (rows.length <= max) return rows;
+  const head = rows.slice(0, max - 1);
+  const rest = rows.slice(max - 1);
+  const value = rest.reduce((x, r) => x + r.value, 0);
+  const share = rest.reduce((x, r) => x + r.share, 0);
+  return [...head, { ...mk, key: 'rest', label: `אחר (${rest.length})`, value, share }];
+}
+
+function hbars(rows, total) {
+  const max = Math.max(...rows.map((r) => r.share), 0.0001);
+  return h('div', { class: 'card card--list' }, rows.map((r) => h('div', { class: 'hbar' },
+    h('div', { class: 'hbar__top' },
+      h('span', { class: 'hbar__name' }, r.label),
+      h('span', { class: 'hbar__val' }, `${fmtPct(r.share, { sign: false })} · ${fmtMoney(r.value, 'ILS', { d: 0 })}`)),
+    bar(r.share / max, 'var(--accent)'))));
+}
 
 export function renderDashboard() {
   const { assets, accounts } = store.getData();
@@ -42,6 +87,25 @@ export function renderDashboard() {
     return screen({ title: 'ההון שלי', children });
   }
 
+  // ── הגנה על הנתונים ──
+  if (!store.isDemo()) {
+    if (!isStandalone()) {
+      children.push(h('div', { class: 'note note--warn note--top' }, icon('alert', 20), h('div', { class: 'note__body' },
+        h('strong', null, 'האפליקציה פתוחה בדפדפן. '),
+        'ב-Safari הנתונים עלולים להימחק אחרי שבוע בלי שימוש. הוסף למסך הבית כדי לשמור אותם. ',
+        h('button', { class: 'link', type: 'button', onclick: openInstallSheet }, 'איך מתקינים?'))));
+    }
+    if (store.backupOverdue()) {
+      const last = store.getDevice().lastBackupAt;
+      const n = store.changesSinceBackup();
+      children.push(h('div', { class: 'note note--warn note--top' }, icon('alert', 20), h('div', { class: 'note__body' },
+        h('strong', null, last ? 'הגיבוי האחרון כבר לא עדכני. ' : 'עוד לא גיבית את הנתונים. '),
+        n ? `${n} שינויים לא מגובים. ` : '',
+        'גיבוי לקובץ ב"קבצים" (iCloud Drive) לוקח שנייה. ',
+        h('button', { class: 'btn btn--primary btn--small', type: 'button', onclick: async () => { if (await doExport()) rerender(); } }, 'גבה עכשיו'))));
+    }
+  }
+
   const totals = portfolioTotals(assets, rate);
   const byType = breakdown(assets, (a) => a.type, rate).filter((r) => r.value > 0);
   const byAccount = breakdown(assets, (a) => a.accountId, rate);
@@ -66,6 +130,12 @@ export function renderDashboard() {
     hasUsd ? h('button', { class: 'hero__rate', type: 'button', onclick: openRateSheet, 'aria-label': 'עריכת שער דולר-שקל' },
       icon('rate', 16), h('span', null, `$1 = ₪${rate.toFixed(3)}`), icon('chevron', 14)) : null));
 
+  // ── כניסה ל"לאן להשקיע" ──
+  children.push(h('a', { class: 'cta', href: '#/invest' },
+    h('span', { class: 'cta__ic', 'aria-hidden': 'true' }, icon('trend', 22)),
+    h('span', { class: 'cta__main' }, h('span', { class: 'cta__title' }, 'לאן להשקיע?'), h('span', { class: 'cta__sub' }, 'בונה פרומפט חכם לעוזר ה־AI שלך לפי התיק')),
+    h('span', { class: 'row__chev' }, icon('chevron', 18))));
+
   // ── יתרות לעדכון (השתלמות / פנסיה) ──
   const stale = store.staleBalances();
   if (stale.length) {
@@ -83,20 +153,41 @@ export function renderDashboard() {
   }
 
   // ── פילוח לפי סוג ──
-  const segs = byType.map((r) => ({ key: r.key, value: r.value, color: TYPE_COLOR(r.key), label: ASSET_TYPES[r.key].label, share: r.share }));
-  const d = donut(segs, {
-    ariaLabel: 'הרכב התיק לפי סוג נכס',
-    center: (active) => active
-      ? { label: active.label, value: fmtPct(active.share, { sign: false }), sub: fmtMoney(active.value, 'ILS') }
-      : { label: 'סה״כ', value: fmtMoney(totals.value, 'ILS') },
-  });
-  const legend = h('ul', { class: 'legend' }, byType.map((r) => h('li', null,
-    h('button', { class: 'legend__item', type: 'button', onclick: () => d.setActiveKey(r.key) },
-      h('span', { class: 'legend__dot', style: { background: TYPE_COLOR(r.key) } }),
-      h('span', { class: 'legend__name' }, ASSET_TYPES[r.key].label),
-      h('span', { class: 'legend__pct' }, fmtPct(r.share, { sign: false })),
-      h('span', { class: 'legend__val' }, fmtMoney(r.value, 'ILS'))))));
-  children.push(section('הרכב לפי סוג נכס', h('div', { class: 'card card--chart' }, d.el, legend)));
+  children.push(section('הרכב לפי סוג נכס', donutCard(byType.map((r) => ({ key: r.key, label: ASSET_TYPES[r.key].label, color: TYPE_COLOR(r.key), value: r.value, share: r.share })), 'הרכב התיק לפי סוג נכס', fmtMoney(totals.value, 'ILS'))));
+
+  // ── מסקנות ──
+  const insights = buildInsights(assets, rate);
+  if (insights.length) {
+    children.push(section('מסקנות על התיק', h('div', { class: 'insights' },
+      insights.slice(0, 8).map((i) => h('div', { class: `insight insight--${i.tone}` },
+        h('span', { class: 'insight__ic', 'aria-hidden': 'true' }, icon(i.tone === 'warn' ? 'alert' : i.tone === 'good' ? 'check' : 'info', 18)),
+        h('div', { class: 'insight__body' }, h('div', { class: 'insight__title' }, i.title), h('p', { class: 'insight__text' }, i.text)))),
+      h('p', { class: 'foot' }, 'המסקנות מחושבות במכשיר לפי כללים כלליים והרכב התיק בלבד. הן אינן ייעוץ השקעות ואינן מתחשבות במטרות, בגיל או בצרכים שלך.'))));
+  }
+
+  const an = analyze(assets, rate);
+
+  // ── אזור וקטגוריה ──
+  const regionRows = an.byRegion.filter((r) => r.value > 0).map((r) => ({ key: r.key, label: REGION_LABEL[r.key] ?? r.key, color: REGION_COLOR[r.key] ?? 'var(--c-cash)', value: r.value, share: r.share }));
+  if (regionRows.length > 1) children.push(section('חשיפה לפי אזור', donutCard(regionRows, 'הרכב התיק לפי אזור חשיפה', fmtMoney(totals.value, 'ILS'))));
+
+  const catRows = foldRows(an.byCategory.filter((r) => r.value > 0).map((r) => ({ key: r.key, label: CATEGORIES[r.key] ?? r.key, value: r.value, share: r.share })), 7, {});
+  if (catRows.length > 1) children.push(section('חשיפה לפי סוג השקעה', hbars(catRows)));
+
+  const curRows = an.byCurrency.filter((r) => r.value > 0).map((r) => ({ key: r.key, label: r.key === 'USD' ? 'דולר ($)' : 'שקל (₪)', color: CUR_COLOR[r.key] ?? 'var(--c-cash)', value: r.value, share: r.share }));
+  if (curRows.length > 1) {
+    children.push(section('מטבע', h('div', { class: 'card card--chart' },
+      strip(curRows.map((r) => ({ value: r.value, color: r.color }))),
+      h('ul', { class: 'legend' }, curRows.map((r) => h('li', null, h('div', { class: 'legend__item' },
+        h('span', { class: 'legend__dot', style: { background: r.color } }),
+        h('span', { class: 'legend__name' }, r.label),
+        h('span', { class: 'legend__pct' }, fmtPct(r.share, { sign: false })),
+        h('span', { class: 'legend__val' }, fmtMoney(r.value, 'ILS')))))))));
+  }
+
+  const topRows = [...an.rows].sort((x, y) => y.m.valueIls - x.m.valueIls).slice(0, 5)
+    .map((r) => ({ key: r.a.id, label: r.a.ticker ? `${r.a.ticker.toUpperCase()} · ${r.a.name}` : r.a.name, value: r.m.valueIls, share: an.share(r) }));
+  if (an.rows.length > 5) children.push(section('ההחזקות הגדולות', hbars(topRows)));
 
   // ── לפי חשבון ──
   const maxShare = Math.max(...byAccount.map((r) => r.share), 0.0001);
@@ -104,9 +195,11 @@ export function renderDashboard() {
     const acc = store.getAccount(r.key);
     if (!acc) return null;
     return h('a', { class: 'accrow', href: `#/portfolio?by=account&f=${encodeURIComponent(acc.id)}` },
-      h('div', { class: 'accrow__top' },
-        h('span', { class: 'accrow__name' }, acc.name),
-        h('span', { class: 'accrow__value' }, fmtMoney(r.value, 'ILS'))),
+      h('div', { class: 'accrow__head' },
+        accountAvatar(acc),
+        h('div', { class: 'accrow__top' },
+          h('span', { class: 'accrow__name' }, acc.name),
+          h('span', { class: 'accrow__value' }, fmtMoney(r.value, 'ILS')))),
       bar(r.share / maxShare, 'var(--accent)'),
       h('div', { class: 'accrow__bottom' },
         h('span', null, `${ACCOUNT_KINDS[acc.kind]} · ${fmtPct(r.share, { sign: false })} מהתיק`),
