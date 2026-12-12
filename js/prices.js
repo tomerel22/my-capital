@@ -64,3 +64,22 @@ export async function fetchName(symbol, key, timeoutMs = 6000) {
     return n ? n.slice(0, 60) : null;
   } catch { return null; } finally { clearTimeout(timer); }
 }
+
+/** מחיר מנייר ישראלי דרך שרת הבורסה של המשתמש. symbol כמו TEVA.TA או 1159250.TA. מחזיר מחיר בשקלים או null. */
+export async function fetchTaseQuote(base, symbol, timeoutMs = 10000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const u = new URL(base);
+    u.searchParams.set('symbol', symbol);
+    const res = await fetch(u, { signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new QuoteError('net', `שגיאת שרת ${res.status}`);
+    const j = await res.json();
+    const p = Number(j?.price);
+    return Number.isFinite(p) && p > 0 && (!j.currency || j.currency === 'ILS') ? p : null;
+  } catch (e) {
+    if (e instanceof QuoteError) throw e;
+    throw new QuoteError('net', 'אין חיבור');
+  } finally { clearTimeout(timer); }
+}
