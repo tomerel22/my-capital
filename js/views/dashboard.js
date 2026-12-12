@@ -4,7 +4,7 @@ import { ACCOUNT_KINDS, ASSET_TYPES, TX_TYPES, breakdown, portfolioTotals } from
 import { fmtDateShort, fmtMoney, fmtPct, fmtWhen } from '../format.js';
 import { donut, strip, bar } from '../charts.js';
 import { emptyState, group, listRow, noteCard, pnlClass, screen, section } from '../components.js';
-import { openRateSheet } from '../sheets.js';
+import { openRateSheet, openNewTxSheet } from '../sheets.js';
 import { navigate } from '../router.js';
 
 const TYPE_COLOR = (k) => `var(--c-${k})`;
@@ -65,6 +65,22 @@ export function renderDashboard() {
     strip(byType.map((r) => ({ value: r.value, color: TYPE_COLOR(r.key) }))),
     hasUsd ? h('button', { class: 'hero__rate', type: 'button', onclick: openRateSheet, 'aria-label': 'עריכת שער דולר-שקל' },
       icon('rate', 16), h('span', null, `$1 = ₪${rate.toFixed(3)}`), icon('chevron', 14)) : null));
+
+  // ── יתרות לעדכון (השתלמות / פנסיה) ──
+  const stale = store.staleBalances();
+  if (stale.length) {
+    children.push(section('יתרות שכדאי לעדכן', group(...stale.map((a) => {
+      const days = Math.floor((Date.now() - (a.balanceAt ?? a.updatedAt)) / 86400000);
+      return listRow({
+        leading: h('span', { class: 'sicon sicon--blue' }, icon(ASSET_TYPES[a.type].icon, 18)),
+        title: a.name,
+        subtitle: `עודכן לפני ${days} ימים${a.monthly ? ' · הפקדה חודשית אוטומטית' : ''}`,
+        trailing: fmtMoney(a.value, a.currency, { d: 0 }),
+        onClick: () => openNewTxSheet(a.id, 'valuation'), chevron: true,
+      });
+    }))));
+    children.push(h('p', { class: 'foot' }, 'לחיצה פותחת עדכון יתרה. מזינים את היתרה מהדוח האחרון, והאפליקציה תציג כמה הקרן עלתה או ירדה מאז העדכון הקודם, בלי ההפקדות.'));
+  }
 
   // ── פילוח לפי סוג ──
   const segs = byType.map((r) => ({ key: r.key, value: r.value, color: TYPE_COLOR(r.key), label: ASSET_TYPES[r.key].label, share: r.share }));

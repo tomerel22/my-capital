@@ -91,6 +91,8 @@ export function sanitizeData(raw) {
       value: numIn(a.value, 0, MAX_AMOUNT, 'שווי'),
       createdAt: ts(a.createdAt ?? Date.now(), 'תאריך יצירה'),
       updatedAt: ts(a.updatedAt ?? a.createdAt ?? Date.now(), 'תאריך עדכון'),
+      balanceAt: ts(a.balanceAt ?? a.updatedAt ?? a.createdAt ?? Date.now(), 'תאריך יתרה'),
+      monthly: cleanMonthly(a.monthly),
     });
   }
 
@@ -118,6 +120,16 @@ export function sanitizeData(raw) {
     });
   }
   return out;
+}
+
+/** הפקדה חודשית אוטומטית לנכס בלי כמות: { amount, day (1-28), last: 'YYYY-MM' } או null */
+function cleanMonthly(m) {
+  if (!isObj(m)) return null;
+  const amount = Number(m.amount), day = Number(m.day);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) return null;
+  if (!Number.isInteger(day) || day < 1 || day > 28) return null;
+  if (typeof m.last !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(m.last)) return null;
+  return { amount: Math.round(amount * 100) / 100, day, last: m.last };
 }
 
 export const emptyData = () => ({

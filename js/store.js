@@ -1,7 +1,7 @@
 // שכבת האחסון: מצב אפליקציה אחד, נשמר ב-localStorage של הדפדפן בלבד.
 // אין קריאות רשת כאן (שער דולר אוטומטי נמצא ב-prices.js). הקוד והגיבוי מופרדים: PIN ונתוני מכשיר נשמרים בנפרד ולא מיוצאים.
 
-import { buildTransaction, newId, validateAccountInput, validateAssetInput, validateRate, undoStatus } from './finance.js';
+import { ASSET_TYPES, MAX_AMOUNT, buildTransaction, newId, validateAccountInput, validateAssetInput, validateRate, undoStatus } from './finance.js';
 import { emptyData, buildExport, parseBackup, sanitizeData } from './schema.js';
 import { buildDemoData } from './demo.js';
 
@@ -127,7 +127,7 @@ export function addAsset(input) {
   const v = validateAssetInput(input, data.accounts);
   if (!v.ok) return v;
   const now = Date.now();
-  const asset = { id: newId(), ...v.value, createdAt: now, updatedAt: now };
+  const asset = { id: newId(), ...v.value, createdAt: now, updatedAt: now, balanceAt: now, monthly: null };
   mutate(() => data.assets.push(asset));
   return { ok: true, asset };
 }
@@ -137,9 +137,10 @@ export function updateAsset(id, input) {
   if (!v.ok) return v;
   mutate(() => {
     const a = getAsset(id);
+    const before = a.value;
     const valueChanged = a.value !== v.value.value || a.invested !== v.value.invested || a.quantity !== v.value.quantity;
     Object.assign(a, v.value);
-    if (valueChanged) a.updatedAt = Date.now();
+    if (valueChanged) { a.updatedAt = Date.now(); if (a.value !== before) a.balanceAt = a.updatedAt; }
   });
   return { ok: true };
 }
@@ -180,7 +181,7 @@ export function importHoldings({ accountId, currency, type, rows }) {
   mutate(() => {
     for (const n of next) {
       if (n.existing) { Object.assign(n.existing, n.patch, { updatedAt: now }); updated++; }
-      else { data.assets.push({ id: newId(), ...n.fresh, createdAt: now, updatedAt: now }); created++; }
+      else { data.assets.push({ id: newId(), ...n.fresh, createdAt: now, updatedAt: now, balanceAt: now, monthly: null }); created++; }
     }
   });
   return { ok: true, created, updated };
@@ -197,6 +198,7 @@ export function recordTransaction(assetId, input, { date, note }) {
   mutate(() => {
     data.transactions.push(res.tx);
     Object.assign(asset, res.asset);
+    if (input.type === 'valuation') asset.balanceAt = now;
   });
   return { ok: true, tx: res.tx };
 }
@@ -212,6 +214,65 @@ export function undoTransaction(txId) {
     data.transactions = data.transactions.filter((t) => t.id !== txId);
   });
   return { ok: true };
+}
+
+// ───────── קופות, פנסיה והשתלמות ─────────
+const pad = (n) => String(n).padStart(2, '0');
+const ymOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+
+/** מגדיר/מבטל הפקדה חודשית אוטומטית לנכס בלי כמות. ההפקדה של החודש הנוכחי נחשבת כבר כלולה ביתרה אם היום עבר את יום ההפקדה. */
+export function setMonthly(assetId, monthly, today = new Date()) {
+  const a = getAsset(assetId);
+  if (!a || ASSET_TYPES[a.type].qty) return { ok: false, error: 'לא רלוונטי לנכס הזה' };
+  if (!monthly) { mutate(() => { a.monthly = null; }); return { ok: true }; }
+  const amount = Number(monthly.amount), day = Math.round(Number(monthly.day));
+  if (!(amount > 0) || amount > MAX_AMOUNT) return { ok: false, error: 'סכום הפקדה לא תקין' };
+  if (!(day >= 1 && day <= 28)) return { ok: false, error: 'יום בחודש בין 1 ל־28' };
+  const prev = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+  const last = today.getDate() >= day ? ymOf(today) : ymOf(prev);
+  mutate(() => { a.monthly = { amount: Math.round(amount * 100) / 100, day, last }; });
+  return { ok: true };
+}
+
+/** רושם הפקדות חודשיות שהגיע זמנן (עד 24 חודשים אחורה). מחזיר כמה הפקדות נרשמו. */
+export function applyMonthlyDeposits(today = new Date()) {
+  const plans = [];
+  const base = Date.now();
+  let seq = Math.max(base, data.transactions.reduce((m, t) => Math.max(m, t.createdAt), 0) + 1);
+  for (const a of data.assets) {
+    const m = a.monthly;
+    if (!m || ASSET_TYPES[a.type].qty) continue;
+    const [ly, lm] = m.last.split('-').map(Number);
+    let cur = { ...a };
+    const txs = [];
+    let lastApplied = m.last;
+    for (let i = ly * 12 + (lm - 1) + 1, n = 0; n < 24; i++, n++) {
+      const y = Math.floor(i / 12), mo = i % 12;
+      const due = new Date(y, mo, m.day);
+      if (due > today) break;
+      const res = buildTransaction(cur, { type: 'deposit', amount: m.amount }, { date: `${y}-${pad(mo + 1)}-${pad(m.day)}`, note: 'הפקדה חודשית אוטומטית', now: seq++ });
+      if (!res.ok) break;
+      txs.push(res.tx);
+      cur = res.asset;
+      lastApplied = `${y}-${pad(mo + 1)}`;
+    }
+    if (txs.length) plans.push({ a, txs, cur, lastApplied });
+  }
+  if (!plans.length) return 0;
+  mutate(() => {
+    for (const p of plans) {
+      data.transactions.push(...p.txs);
+      Object.assign(p.a, p.cur, { monthly: { ...p.a.monthly, last: p.lastApplied }, balanceAt: p.a.balanceAt });
+    }
+  });
+  return plans.reduce((n, p) => n + p.txs.length, 0);
+}
+
+/** נכסים בלי כמות (קרנות, פנסיה) שהיתרה שלהם לא אומתה זמן רב */
+export function staleBalances(days = 35, now = Date.now()) {
+  return data.assets
+    .filter((a) => (a.type === 'hishtalmut' || a.type === 'pension') && now - (a.balanceAt ?? a.updatedAt) > days * 86400000)
+    .sort((x, y) => (x.balanceAt ?? x.updatedAt) - (y.balanceAt ?? y.updatedAt));
 }
 
 // ───────── הגדרות ─────────
@@ -272,8 +333,10 @@ export function setTaseUrl(raw) {
  * מניה/ETF בדולר -> הסימול (Finnhub); נייר ישראלי בשקל (מספר נייר או סימול) -> "<סימול>.TA" (רק אם הוגדר שרת ת"א)
  */
 export function quoteKeyOf(a) {
-  if (a.type !== 'stock' || !a.ticker || !(a.quantity > 0)) return null;
+  if (!a.ticker || !(a.quantity > 0)) return null;
   const t = a.ticker.toUpperCase();
+  if (a.type === 'crypto') return /^[A-Z0-9]{2,10}$/.test(t) ? `c:${t}` : null;
+  if (a.type !== 'stock') return null;
   if (a.currency === 'USD' && /^[A-Z][A-Z0-9.\-]{0,9}$/.test(t) && !t.endsWith('.TA')) return t;
   if (a.currency === 'ILS' && device.taseUrl && /^[A-Z0-9.\-]{1,15}$/.test(t)) return t.endsWith('.TA') ? t : `${t}.TA`;
   return null;
@@ -290,7 +353,9 @@ export function applyQuotes(prices) {
   if (!targets.length) { emit(); return 0; }
   mutate(() => {
     for (const a of targets) {
-      const value = Math.round(a.quantity * prices[quoteKeyOf(a)] * 100) / 100;
+      // מחירי קריפטו מגיעים בדולר; בנכס בשקלים ממירים לפי שער הדולר
+      const unit = prices[quoteKeyOf(a)] * (a.type === 'crypto' && a.currency === 'ILS' ? data.settings.usdIls : 1);
+      const value = Math.round(a.quantity * unit * 100) / 100;
       if (value !== a.value) { a.value = value; a.updatedAt = now; updated++; }
     }
   });

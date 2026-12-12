@@ -15,7 +15,7 @@ export function openQuotesSheet() {
   const save = button({ label: 'בדיקה ושמירה', type: 'submit' });
   const form = h('form', { class: 'form', novalidate: true },
     h('div', { class: 'prose' },
-      h('p', null, 'כדי שמחירי המניות וה־ETF יתעדכנו לבד צריך מפתח חינמי משירות Finnhub (לוקח כדקה):'),
+      h('p', null, 'קריפטו מתעדכן אוטומטית בלי שום הגדרה. כדי שגם מחירי המניות וה־ETF יתעדכנו לבד צריך מפתח חינמי משירות Finnhub (לוקח כדקה):'),
       h('ol', null,
         h('li', null, 'נכנסים ל־', h('a', { href: 'https://finnhub.io/register', target: '_blank', rel: 'noopener noreferrer', dir: 'ltr' }, 'finnhub.io/register'), ' ונרשמים בחינם.'),
         h('li', null, 'בלוח הבקרה מעתיקים את ה־API Key.'),

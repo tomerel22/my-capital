@@ -83,3 +83,23 @@ export async function fetchTaseQuote(base, symbol, timeoutMs = 10000) {
     throw new QuoteError('net', 'אין חיבור');
   } finally { clearTimeout(timer); }
 }
+
+// ───────── קריפטו (ללא מפתח) ─────────
+// Coinbase: נקודת מחיר ציבורית, ללא חשבון. נשלח רק סמל המטבע (למשל BTC). המחיר בדולר.
+export const CRYPTO_HOST = 'https://api.coinbase.com';
+
+export async function fetchCryptoQuote(symbol, timeoutMs = 8000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${CRYPTO_HOST}/v2/prices/${encodeURIComponent(symbol)}-USD/spot`, { signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (res.status === 404 || res.status === 400) return null;
+    if (res.status === 429) throw new QuoteError('limit', 'חרגת ממגבלת הבקשות');
+    if (!res.ok) throw new QuoteError('net', `שגיאת שרת ${res.status}`);
+    const p = Number((await res.json())?.data?.amount);
+    return Number.isFinite(p) && p > 0 ? p : null;
+  } catch (e) {
+    if (e instanceof QuoteError) throw e;
+    throw new QuoteError('net', 'אין חיבור');
+  } finally { clearTimeout(timer); }
+}

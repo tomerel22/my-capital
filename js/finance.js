@@ -13,7 +13,7 @@ export const ASSET_TYPES = {
   crypto:     { label: 'קריפטו',       plural: 'קריפטו',      qty: true,  icon: 'coin' },
   bond:       { label: 'אג״ח',         plural: 'אג״ח',        qty: true,  icon: 'doc' },
   hishtalmut: { label: 'קרן השתלמות',  plural: 'קרנות השתלמות', qty: false, icon: 'sprout' },
-  pension:    { label: 'פנסיה',        plural: 'פנסיה',       qty: false, icon: 'shield' },
+  pension:    { label: 'פנסיה / קופת גמל', plural: 'פנסיה וקופות גמל', qty: false, icon: 'shield' },
   cash:       { label: 'מזומן',        plural: 'מזומן',       qty: false, icon: 'cash' },
 };
 export const ASSET_TYPE_KEYS = Object.keys(ASSET_TYPES);
