@@ -1,6 +1,6 @@
 /* Service Worker – עבודה מלאה בלי אינטרנט.
    כל קבצי האפליקציה נשמרים במטמון בהתקנה. כדי לפרסם עדכון, מעלים את VERSION. */
-const VERSION = '2.0.1';
+const VERSION = '2.1.0';
 const CACHE = `my-capital-${VERSION}`;
 
 const ASSETS = [

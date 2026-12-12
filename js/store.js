@@ -167,7 +167,9 @@ export function importHoldings({ accountId, currency, type, rows }) {
     const existing = data.assets.find((a) => a.accountId === accountId && a.ticker && a.ticker === r.ticker);
     const invested = Number.isFinite(r.invested) ? r.invested : null;
     if (existing) {
-      const v = validateAssetInput({ ...existing, quantity: r.quantity, value: r.value, invested: invested ?? existing.invested }, data.accounts);
+      // נייר שנוסף בלי שם (השם הוא המספר) מקבל את השם שזוהה מהצילום
+      const name = r.name && (!existing.name || existing.name === existing.ticker) ? r.name : existing.name;
+      const v = validateAssetInput({ ...existing, name, quantity: r.quantity, value: r.value, invested: invested ?? existing.invested }, data.accounts);
       if (!v.ok) return { ok: false, error: `${r.ticker}: ${Object.values(v.errors)[0]}` };
       next.push({ existing, patch: v.value });
     } else {

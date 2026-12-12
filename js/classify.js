@@ -68,6 +68,7 @@ const E = [
   [['HYG', 'JNK'], 'bonds', 'us', null, 'אג״ח קונצרני בסיכון גבוה', 'אג״ח של חברות פחות יציבות. תשואה גבוהה יותר ותנודתיות דומה למניות.'],
   [['IBIT', 'FBTC', 'GBTC', 'BITB'], 'crypto', 'crypto', null, 'ביטקוין (קרן סחירה)', 'חשיפה לביטקוין דרך הבורסה. תנודתי מאוד.'],
   [['AAPL', 'MSFT', 'GOOGL', 'GOOG', 'AMZN', 'NVDA', 'META', 'TSLA', 'NFLX', 'AMD', 'INTC', 'AVGO', 'ORCL', 'CRM', 'ADBE', 'JPM', 'V', 'MA', 'WMT', 'KO', 'DIS', 'PYPL', 'UBER', 'BRK.B'], 'single', 'us', null, 'מניה בודדת', 'חשיפה לחברה אחת: סיכון גבוה יותר מקרן מדד.'],
+  [['TCAI'], 'sector', 'us', null, 'Tortoise AI Infrastructure', 'קרן סל שמתמקדת בחברות שמספקות תשתית לבינה מלאכותית (מרכזי נתונים, חשמל, רשתות). סקטור צר ותנודתי.'],
   [['TEVA', 'CHKP', 'NICE', 'WIX', 'MNDY', 'CYBR'], 'single', 'il', null, 'מניה ישראלית', 'חברה ישראלית הנסחרת בארה״ב. חשיפה לחברה אחת.'],
 ];
 
@@ -110,7 +111,7 @@ const norm = (s) => String(s ?? '').toLowerCase().replace(/["״'׳`.\-_,()/\\\s]
 // [תבנית על שם מנורמל, קטגוריה, אזור (או null = לפי מטבע)]
 const NAME_RULES = [
   [/כספית|כספי|moneymarket|cashfund|מקמ|ultrashort/, 'moneymarket', null],
-  [/אגח|bond|treasur|ממשלתי|קונצרני|תלבונד|fixedincome/, 'bonds', null],
+  [/אגח|bond|treasur|ממשלתי|קונצרני|תלבונד|fixedincome|משולבת/, 'bonds', null],
   [/זהב|gold/, 'gold', 'commodity'],
   [/נדלן|reit|realestate/, 'reit', null],
   [/נאסדק|nasdaq|ndx/, 'growth', 'us'],
@@ -124,6 +125,7 @@ const NAME_RULES = [
   [/small|חברותקטנות|רסל2000/, 'small', null],
 ];
 
+const FUNDISH = /סל|מחקה|קרן|קרנות|etf|ptf|mtf|ktf|מדד|תעודה|אינדקס|קסם|תכלית|ילין|פסגות|אקסלנס|מיטב|אלטשולר|אייבי/;
 const isNumericId = (t) => /^\d{4,9}$/.test(String(t ?? '').trim());
 const FIXED_REGION = { gold: 'commodity', crypto: 'crypto', funds: 'mixed', israel: 'il' };
 const byCurrency = (a) => (a.currency === 'ILS' ? 'il' : 'us');
@@ -145,6 +147,8 @@ export function resolve(a) {
   if (info) return { cat: info.cat, region: info.region, source: 'catalog' };
   const hit = NAME_RULES.find(([re]) => re.test(norm(a.name)));
   if (hit) return { cat: hit[1], region: hit[2] ?? byCurrency(a), source: 'name' };
+  // שם בעברית שאינו שם של קרן או תעודת סל: כנראה מניה ישראלית בודדת (טבע, לאומי, אלביט)
+  if (a.currency === 'ILS' && /[א-ת]{3,}/.test(a.name ?? '') && a.name !== a.ticker && !FUNDISH.test(norm(a.name))) return { cat: 'single', region: 'il', source: 'name' };
   return { cat: 'other', region: byCurrency(a), source: 'guess' };
 }
 

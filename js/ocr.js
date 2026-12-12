@@ -100,18 +100,17 @@ function numberCrop(canvas, region) {
 }
 
 /** חיתוך מוגדל פי 4 עם רקע לבן נקי וטקסט שחור (מסיר רקע אפור ומחזק ניגודיות) */
-function zoomCrop(canvas, x0, y0, x1, y1) {
+function zoomCrop(canvas, x0, y0, x1, y1, k = 4) {
   x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0));
   x1 = Math.min(canvas.width, Math.round(x1)); y1 = Math.min(canvas.height, Math.round(y1));
-  const k = 4;
   const out = document.createElement('canvas');
-  out.width = (x1 - x0) * k + 40;
-  out.height = (y1 - y0) * k + 40;
+  out.width = Math.round((x1 - x0) * k) + 40;
+  out.height = Math.round((y1 - y0) * k) + 40;
   const octx = out.getContext('2d', { willReadFrequently: true });
   octx.fillStyle = '#fff';
   octx.fillRect(0, 0, out.width, out.height);
   octx.imageSmoothingQuality = 'high';
-  octx.drawImage(canvas, x0, y0, x1 - x0, y1 - y0, 20, 20, (x1 - x0) * k, (y1 - y0) * k);
+  octx.drawImage(canvas, x0, y0, x1 - x0, y1 - y0, 20, 20, Math.round((x1 - x0) * k), Math.round((y1 - y0) * k));
   const id = octx.getImageData(0, 0, out.width, out.height);
   for (let i = 0; i < id.data.length; i += 4) {
     const v = id.data[i] < 150 ? 0 : id.data[i] > 200 ? 255 : (id.data[i] - 150) * 5;
@@ -150,15 +149,43 @@ function analyzeCards(A, width) {
     const q = V / (L / 100);
     const qi = Math.round(q);
     const fits = qi >= 1 && Math.abs(qi * L / 100 - V) <= Math.max(0.06, V * 0.0006);
-    rows.push({ ticker: id.text, quantity: fits ? qi : null, price: L / 100, value: V, currency: 'ILS' });
+    rows.push({ ticker: id.text, quantity: fits ? qi : null, price: L / 100, value: V, currency: 'ILS', box: { x1: id.x1, y0: id.y0, h: id.y1 - id.y0 } });
   }
   return rows.length ? rows : null;
 }
 
-async function analyzeCanvas(worker, canvas) {
+const NAME_ZOOM = 1.5; // שמות הם טקסט גדול: הגדלה מתונה מדויקת יותר מפי 4
+
+/** שם הנייר: שורת הטקסט מעל מספר הנייר (עברית + אנגלית). נכשל בשקט, והשורה נשארת בלי שם */
+async function readNames(getNameWorker, canvas, rows) {
+  let nw;
+  try { nw = await getNameWorker(); } catch { return; }
+  await nw.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '7' });
+  for (const r of rows) {
+    const { x1, y0, h } = r.box;
+    const crop = zoomCrop(canvas, canvas.width * 0.03, y0 - h * 2.7, Math.min(canvas.width, x1 + canvas.width * 0.02), y0 - h * 0.2, NAME_ZOOM);
+    try {
+      const res = await nw.recognize(crop);
+      const name = cleanName(res.data.text);
+      if (name) r.name = name;
+    } catch { /* ממשיכים בלי שם */ }
+  }
+}
+
+/** מנקה פלט OCR של שם: מסיר תווי רעש, מקפל רווחים, מוריד שמות קצרים או לא קריאים */
+export function cleanName(text) {
+  const t = String(text ?? '').replace(/[\u200E\u200F\u202A-\u202E]/g, '').replace(/[|\\_~`^{}<>[\]]+/g, ' ').replace(/[…]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const letters = (t.match(/[A-Za-z\u05D0-\u05EA]/g) ?? []).length;
+  return letters >= 3 && letters >= t.length * 0.5 ? t.slice(0, 60) : '';
+}
+
+async function analyzeCanvas(worker, canvas, getNameWorker) {
   const A = await pass(worker, canvas, '', '3');
   const cards = analyzeCards(A, canvas.width);
-  if (cards) return { rows: cards, currency: 'ILS' };
+  if (cards) {
+    await readNames(getNameWorker, canvas, cards);
+    return { rows: cards.map(({ box, ...r }) => r), currency: 'ILS' };
+  }
   const B = await pass(worker, canvas, DIGITS, '11');
 
   const tickers = A.words
@@ -222,23 +249,32 @@ export async function recognizeHoldings(files, onProgress = () => {}) {
   const worker = await globalThis.Tesseract.createWorker('eng', 1, {
     workerPath: `${BASE}worker.min.js`, corePath: BASE, langPath: BASE, workerBlobURL: false, cacheMethod: 'none',
   });
+  let nameWorker = null;
+  const getNameWorker = async () => {
+    onProgress('טוען זיהוי עברית לשמות…');
+    nameWorker ??= globalThis.Tesseract.createWorker('heb+eng', 1, {
+      workerPath: `${BASE}worker.min.js`, corePath: BASE, langPath: BASE, workerBlobURL: false, cacheMethod: 'none',
+    });
+    return nameWorker;
+  };
   const merged = new Map();
   let currency = null;
   try {
     for (let i = 0; i < files.length; i++) {
       onProgress(files.length > 1 ? `מנתח תמונה ${i + 1} מתוך ${files.length}…` : 'מנתח את התמונה…');
       const canvas = await prepare(files[i]);
-      const res = await analyzeCanvas(worker, canvas);
+      const res = await analyzeCanvas(worker, canvas, getNameWorker);
       currency ??= res.currency;
       for (const r of res.rows) {
         const prev = merged.get(r.ticker);
         // אם הנייר כבר קיים – משלימים רק שדות חסרים
         if (!prev) merged.set(r.ticker, r);
-        else { prev.quantity ??= r.quantity; prev.price ??= r.price; }
+        else { prev.quantity ??= r.quantity; prev.price ??= r.price; prev.name ??= r.name; }
       }
     }
   } finally {
     await worker.terminate();
+    if (nameWorker) { try { (await nameWorker).terminate(); } catch { /* ignore */ } }
   }
   const rows = [...merged.values()].map((r) => ({ ...r, value: r.quantity && r.price ? Math.round(r.quantity * r.price * 100) / 100 : (r.value ?? null) }));
   return { rows, currency };
