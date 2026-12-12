@@ -11,7 +11,7 @@ import { openQuotesSheet } from './quotes.js';
 import { changePinFlow, disablePinFlow, enableBioFlow, enablePinFlow } from './lock.js';
 import { navigate, rerender } from '../router.js';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.6.0';
 
 const AUTO_LOCK = [
   { value: 0, label: 'מיד' },

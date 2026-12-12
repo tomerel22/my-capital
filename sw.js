@@ -1,6 +1,6 @@
 /* Service Worker – עבודה מלאה בלי אינטרנט.
    כל קבצי האפליקציה נשמרים במטמון בהתקנה. כדי לפרסם עדכון, מעלים את VERSION. */
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const CACHE = `my-capital-${VERSION}`;
 
 const ASSETS = [
@@ -39,6 +39,7 @@ const ASSETS = [
   'js/views/lock.js',
   'js/views/onboarding.js',
   'js/views/portfolio.js',
+  'js/views/quickAdd.js',
   'js/views/quotes.js',
   'js/views/settings.js',
 ];

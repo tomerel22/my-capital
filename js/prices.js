@@ -51,3 +51,16 @@ export async function fetchQuote(symbol, key, timeoutMs = 8000) {
     throw new QuoteError('net', 'אין חיבור');
   } finally { clearTimeout(timer); }
 }
+
+/** שם החברה (אם השירות מכיר), או null. לא זורק: זה רק נוחות. */
+export async function fetchName(symbol, key, timeoutMs = 6000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const url = `${QUOTE_HOST}/api/v1/stock/profile2?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(key)}`;
+    const res = await fetch(url, { signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!res.ok) return null;
+    const n = String((await res.json())?.name ?? '').trim();
+    return n ? n.slice(0, 60) : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}

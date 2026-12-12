@@ -3,6 +3,7 @@ import * as store from '../store.js';
 import { accountForm, assetForm, txForm } from '../forms.js';
 import { screen } from '../components.js';
 import { importForm } from './importer.js';
+import { quickAssetForm } from './quickAdd.js';
 import { navigate } from '../router.js';
 
 const MODES = [
@@ -11,6 +12,8 @@ const MODES = [
   { value: 'account', label: 'חשבון' },
   { value: 'import', label: 'ייבוא' },
 ];
+
+let fullAsset = false;
 
 export function renderAdd(params) {
   const data = store.getData();
@@ -38,11 +41,14 @@ export function renderAdd(params) {
         onNeedAccount: () => { mode = 'account'; history.replaceState(null, '', '#/add?mode=account'); paint(); },
       });
     } else if (mode === 'asset') {
-      form = assetForm({
+      const common = {
         presetAccountId: extra.account ?? (store.getAccount(presetAccount) ? presetAccount : undefined),
         onSaved: (asset) => navigate(`#/asset/${encodeURIComponent(asset.id)}`),
         onNeedAccount: () => { mode = 'account'; history.replaceState(null, '', '#/add?mode=account'); paint(); },
-      });
+      };
+      form = fullAsset
+        ? h('div', null, assetForm(common), h('button', { class: 'link link--center', type: 'button', onclick: () => { fullAsset = false; paint(); } }, 'חזרה להוספה מהירה'))
+        : quickAssetForm({ ...common, onFull: () => { fullAsset = true; paint(); } });
     } else {
       form = txForm({
         assetId: undefined,

@@ -1,6 +1,6 @@
 // עדכון מחירי מניות ו־ETF בדולר, כשהמשתמש הגדיר מפתח. נשלח רק סימול. כישלון לא משנה כלום.
 import * as store from './store.js';
-import { fetchQuote } from './prices.js';
+import { fetchQuote, fetchName } from './prices.js';
 
 const MAX_AGE = 15 * 60 * 1000;
 let inflight = null;
@@ -33,4 +33,23 @@ export function refreshQuotes({ force = false } = {}) {
     return { ok: got > 0, updated, total: symbols.length, failed, reason };
   })().finally(() => { inflight = null; });
   return inflight;
+}
+
+/** נייר ישראלי (מספר נייר) מזוהה לפי ספרות בלבד. אין עבורו מחיר אוטומטי בשירות החינמי. */
+export const isIsraeli = (ticker) => /^\d{4,9}$/.test(String(ticker).trim());
+
+/**
+ * מחיר (ושם) לסימול אחד, להוספה מהירה. מחזיר { price, name } או { reason }:
+ * 'nokey' | 'israeli' | 'unknown' | 'auth' | 'limit' | 'net'. לא זורק.
+ */
+export async function lookupQuote(ticker, { withName = true } = {}) {
+  const sym = String(ticker).trim().toUpperCase();
+  if (isIsraeli(sym)) return { reason: 'israeli' };
+  const key = store.getDevice().quoteKey;
+  if (!key) return { reason: 'nokey' };
+  if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(sym)) return { reason: 'unknown' };
+  try {
+    const [price, name] = await Promise.all([fetchQuote(sym, key), withName ? fetchName(sym, key) : null]);
+    return price ? { price, name } : { reason: 'unknown' };
+  } catch (e) { return { reason: e.code ?? 'net' }; }
 }

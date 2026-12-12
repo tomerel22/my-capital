@@ -663,3 +663,6 @@ body.is-covered::after { content: ""; position: fixed; inset: 0; z-index: 90; ba
 .prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .prose ol { padding-inline-start: 20px; margin: 8px 0; }
 .prose li { margin: 4px 0; }
+
+.link--center { display: block; margin: 16px auto 0; padding: 8px 12px; }
+.import__add { margin-top: 12px; width: 100%; min-height: 46px; }
