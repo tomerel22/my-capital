@@ -1,5 +1,5 @@
 // שכבת האחסון: מצב אפליקציה אחד, נשמר ב-localStorage של הדפדפן בלבד.
-// אין שום קריאת רשת. הקוד והגיבוי מופרדים: PIN ונתוני מכשיר נשמרים בנפרד ולא מיוצאים.
+// אין קריאות רשת כאן (שער דולר אוטומטי נמצא ב-prices.js). הקוד והגיבוי מופרדים: PIN ונתוני מכשיר נשמרים בנפרד ולא מיוצאים.
 
 import { buildTransaction, newId, validateAccountInput, validateAssetInput, validateRate, undoStatus } from './finance.js';
 import { emptyData, buildExport, parseBackup, sanitizeData } from './schema.js';
@@ -9,7 +9,7 @@ const DATA_KEY = 'mycapital.data.v1';
 const DEVICE_KEY = 'mycapital.device.v1';
 
 let data = emptyData();
-let device = { onboarded: false, lastBackupAt: null, autoLock: 60 };
+let device = { onboarded: false, lastBackupAt: null, autoLock: 60, autoRate: true, rateAt: null };
 const listeners = new Set();
 let lastError = null;
 
@@ -219,6 +219,30 @@ export function setRate(raw) {
   const v = validateRate(raw);
   if (!v.ok) return v;
   mutate(() => { data.settings.usdIls = v.value; });
+  return { ok: true };
+}
+
+/** שער ידני מכבה את העדכון האוטומטי, כדי שלא יידרס */
+export function setRateManual(raw) {
+  const r = setRate(raw);
+  if (r.ok) { device.autoRate = false; persistDevice(); emit(); }
+  return r;
+}
+
+export function setAutoRate(on) {
+  device.autoRate = !!on;
+  persistDevice();
+  emit();
+}
+
+/** שער שהתקבל מהרשת (לא נכנס להיסטוריית שינויים; רק שומר שער וזמן) */
+export function applyFetchedRate(rate) {
+  const v = validateRate(rate);
+  if (!v.ok) return v;
+  device.rateAt = Date.now();
+  persistDevice();
+  if (v.value !== data.settings.usdIls) mutate(() => { data.settings.usdIls = v.value; });
+  else emit();
   return { ok: true };
 }
 

@@ -6,10 +6,11 @@ import { fmtAgo } from '../format.js';
 import { DataError } from '../schema.js';
 import { group, listRow, noteCard, screen, section } from '../components.js';
 import { openAccountSheet, openRateSheet } from '../sheets.js';
+import { refreshRate } from '../rateSync.js';
 import { changePinFlow, disablePinFlow, enableBioFlow, enablePinFlow } from './lock.js';
 import { navigate, rerender } from '../router.js';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 const AUTO_LOCK = [
   { value: 0, label: 'מיד' },
@@ -128,7 +129,26 @@ export function renderSettings() {
       leading: h('span', { class: 'sicon sicon--blue' }, icon('rate', 18)),
       title: 'שער דולר–שקל', subtitle: 'לסיכומים בשקלים',
       trailing: `₪${rate.toFixed(3)}`, onClick: openRateSheet, chevron: true,
-    }))));
+    }),
+    h('div', { class: 'row' },
+      h('span', { class: 'sicon sicon--blue' }, icon('refresh', 18)),
+      h('span', { class: 'row__main' },
+        h('span', { class: 'row__title' }, 'עדכון שער אוטומטי'),
+        h('span', { class: 'row__sub' }, dev.autoRate ? (dev.rateAt ? `עודכן ${fmtAgo(dev.rateAt)}` : 'מתעדכן כשיש חיבור') : 'כבוי · השער ידני')),
+      switchEl({
+        label: 'עדכון שער אוטומטי', checked: dev.autoRate,
+        onChange: async (on, input) => {
+          store.setAutoRate(on);
+          if (on) {
+            input.disabled = true;
+            const r = await refreshRate({ force: true });
+            toast(r.ok ? `השער עודכן: ₪${r.rate.toFixed(3)}` : 'אין חיבור כרגע. ננסה שוב בפתיחה הבאה.', r.ok ? { kind: 'success' } : {});
+            input.disabled = false;
+          }
+          rerender();
+        },
+      })))));
+  children.push(h('p', { class: 'foot' }, 'העדכון פונה לשירות שערים ציבורי בלבד ומבקש את שער הדולר. שום סימול, כמות או נתון אישי לא נשלחים.'));
 
   const pinSwitch = switchEl({
     label: 'נעילת קוד', checked: pinOn,
