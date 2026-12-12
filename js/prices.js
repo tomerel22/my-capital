@@ -88,11 +88,12 @@ export async function fetchTaseQuote(base, symbol, timeoutMs = 10000) {
 // Coinbase: נקודת מחיר ציבורית, ללא חשבון. נשלח רק סמל המטבע (למשל BTC). המחיר בדולר.
 export const CRYPTO_HOST = 'https://api.coinbase.com';
 
-export async function fetchCryptoQuote(symbol, timeoutMs = 8000) {
+/** date (YYYY-MM-DD) אופציונלי: מחיר היסטורי ליום מסוים */
+export async function fetchCryptoQuote(symbol, { date = null, timeoutMs = 8000 } = {}) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await fetch(`${CRYPTO_HOST}/v2/prices/${encodeURIComponent(symbol)}-USD/spot`, { signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    const res = await fetch(`${CRYPTO_HOST}/v2/prices/${encodeURIComponent(symbol)}-USD/spot${date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? `?date=${date}` : ''}`, { signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (res.status === 404 || res.status === 400) return null;
     if (res.status === 429) throw new QuoteError('limit', 'חרגת ממגבלת הבקשות');
     if (!res.ok) throw new QuoteError('net', `שגיאת שרת ${res.status}`);

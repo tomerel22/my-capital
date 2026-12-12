@@ -7,11 +7,13 @@ import { DataError } from '../schema.js';
 import { group, listRow, noteCard, screen, section } from '../components.js';
 import { openAccountSheet, openRateSheet } from '../sheets.js';
 import { refreshRate } from '../rateSync.js';
+import { accountAvatar } from '../institutions.js';
+import { doExport, isStandalone } from '../backup.js';
 import { openQuotesSheet } from './quotes.js';
 import { changePinFlow, disablePinFlow, enableBioFlow, enablePinFlow } from './lock.js';
 import { navigate, rerender } from '../router.js';
 
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '2.0.0';
 
 const AUTO_LOCK = [
   { value: 0, label: 'מיד' },
@@ -20,7 +22,6 @@ const AUTO_LOCK = [
   { value: 900, label: 'אחרי 15 דקות' },
 ];
 
-const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 function infoSheet(title, paragraphs) {
   openSheet({
@@ -44,7 +45,7 @@ function openSecurityInfo() {
   ]);
 }
 
-function openInstallSheet() {
+export function openInstallSheet() {
   infoSheet('התקנה במסך הבית', [
     'התקנה נותנת חוויה של אפליקציה מלאה (בלי סרגל Safari), עובדת גם בלי אינטרנט, ואחסון יציב יותר.',
     { tag: 'h3', text: 'ב-Safari באייפון' },
@@ -67,18 +68,6 @@ function openAutoLockSheet() {
     title: 'נעילה אוטומטית',
     content: h('div', { class: 'form' }, group(...rows), h('p', { class: 'group-note' }, 'כמה זמן האפליקציה יכולה להיות ברקע לפני שתידרש להקליד קוד שוב.')),
   });
-}
-
-async function doExport() {
-  const { json, filename } = store.exportBackup();
-  try {
-    const r = await saveFile(filename, json);
-    if (r === 'cancelled') return;
-    store.markBackedUp();
-    toast(r === 'shared' ? 'הגיבוי מוכן' : 'הקובץ הורד', { kind: 'success' });
-  } catch {
-    toast('הייצוא נכשל', { kind: 'error' });
-  }
 }
 
 async function doImport() {
@@ -200,7 +189,7 @@ export function renderSettings() {
   children.push(section('אבטחה', group(...secRows)));
 
   const accRows = accounts.map((a) => listRow({
-    leading: h('span', { class: 'sicon sicon--gray' }, icon(a.kind === 'bank' ? 'bank' : a.kind === 'crypto' ? 'coin' : a.kind === 'pension' ? 'shield' : a.kind === 'broker' ? 'trend' : 'folder', 18)),
+    leading: accountAvatar(a),
     title: a.name,
     subtitle: `${ACCOUNT_KINDS[a.kind]} · ${store.assetsOf(a.id).length} נכסים`,
     onClick: () => openAccountSheet(a), chevron: true,

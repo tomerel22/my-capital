@@ -2,7 +2,8 @@ import { h, icon, segmented } from '../ui.js';
 import * as store from '../store.js';
 import { ACCOUNT_KINDS, ASSET_TYPES, ASSET_TYPE_KEYS, assetMetrics, breakdown, portfolioTotals } from '../finance.js';
 import { fmtMoney, fmtPct } from '../format.js';
-import { avatar, emptyState, listRow, pnlClass, screen } from '../components.js';
+import { assetAvatar, emptyState, listRow, pnlClass, screen } from '../components.js';
+import { accountAvatar } from '../institutions.js';
 import { openAccountSheet } from '../sheets.js';
 import { navigate } from '../router.js';
 
@@ -60,7 +61,7 @@ export function renderPortfolio() {
     if (a.ticker) parts.unshift(a.ticker);
     if (a.currency === 'USD') parts.push(fmtMoney(a.value, 'USD'));
     return listRow({
-      leading: avatar(a.type),
+      leading: assetAvatar(a),
       title: a.name,
       subtitle: parts.filter(Boolean).join(' · '),
       trailing: fmtMoney(m.valueIls, 'ILS'),
@@ -102,9 +103,11 @@ export function renderPortfolio() {
           onclick: acc ? () => openAccountSheet(acc) : null,
           'aria-label': acc ? `עריכת חשבון ${acc.name}` : null,
         },
-          h('span', { class: 'ghead__main' },
-            h('span', { class: 'ghead__title' }, title),
-            h('span', { class: 'ghead__sub' }, acc ? `${ACCOUNT_KINDS[acc.kind]} · ${items.length} נכסים` : `${items.length} נכסים`)),
+          h('span', { class: 'ghead__lead' },
+            acc ? accountAvatar(acc) : null,
+            h('span', { class: 'ghead__main' },
+              h('span', { class: 'ghead__title' }, title),
+              h('span', { class: 'ghead__sub' }, acc ? `${ACCOUNT_KINDS[acc.kind]} · ${items.length} נכסים` : `${items.length} נכסים`))),
           h('span', { class: 'ghead__end' },
             h('span', { class: 'ghead__value' }, fmtMoney(g.value, 'ILS')),
             h('span', { class: `ghead__pnl ${pnlClass(g.pnl)}` }, `${fmtMoney(g.pnl, 'ILS', { sign: true })} · ${fmtPct(g.pct)}`)));

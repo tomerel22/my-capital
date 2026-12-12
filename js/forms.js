@@ -8,6 +8,7 @@ import {
 } from './finance.js';
 import { CURRENCY_SYMBOL, fmtMoney, fmtPct, fmtQty, parseNum, todayISO } from './format.js';
 import { pnlClass } from './components.js';
+import { accountAvatar, detectInstitution } from './institutions.js';
 
 // ───────── שדות ─────────
 function baseField({ name, label, control, suffix, hint }) {
@@ -117,8 +118,22 @@ export function accountForm({ initial, onSaved, onDelete } = {}) {
     }),
   };
   clearOnInput(fields);
+  // זיהוי בית השקעות לפי השם: מציג אווטאר ובוחר סוג חשבון, כל עוד לא נבחר סוג ידנית
+  const detected = h('div', { class: 'detected', 'aria-live': 'polite', hidden: true });
+  let kindTouched = !!initial;
+  fields.kind.el.addEventListener('change', () => { kindTouched = true; });
+  const detect = () => {
+    const inst = detectInstitution(fields.name.get());
+    detected.hidden = !inst;
+    detected.replaceChildren();
+    if (!inst) return;
+    detected.append(accountAvatar({ name: fields.name.get(), kind: inst.kind }), h('span', null, `זוהה: ${inst.label}`));
+    if (!kindTouched) fields.kind.set(inst.kind);
+  };
+  fields.name.el.addEventListener('input', detect);
   const form = h('form', { class: 'form', novalidate: true },
     groupOf(fields.name, fields.kind),
+    detected,
     note('חשבון הוא המקום שבו מוחזקים הנכסים: בית השקעות, בנק, בורסת קריפטו או גוף מוסדי.'),
     button({ label: initial ? 'שמירה' : 'הוספת חשבון', type: 'submit' }),
     initial && onDelete ? button({ label: 'מחיקת חשבון', kind: 'danger', ic: 'trash', onClick: onDelete }) : null);

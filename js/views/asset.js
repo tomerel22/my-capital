@@ -2,7 +2,8 @@ import { h, icon, toast } from '../ui.js';
 import * as store from '../store.js';
 import { ASSET_TYPES, TX_TYPES, assetMetrics, portfolioTotals, realizedFor, txTypesFor } from '../finance.js';
 import { fmtDate, fmtMoney, fmtPct, fmtQty, fmtWhen, daysSince } from '../format.js';
-import { avatar, group, listRow, pnlClass, screen, section } from '../components.js';
+import { CATEGORIES, REGIONS, lookupInfo } from '../classify.js';
+import { assetAvatar, group, listRow, pnlClass, screen, section } from '../components.js';
 import { openEditAssetSheet, openMonthlySheet, openNewTxSheet, openTxDetailSheet } from '../sheets.js';
 import { confirmDeleteAsset } from '../forms.js';
 import { navigate } from '../router.js';
@@ -25,7 +26,7 @@ export function renderAsset(id) {
 
   const hero = h('section', { class: 'ahero' },
     h('div', { class: 'ahero__id' },
-      avatar(a.type, 'lg'),
+      assetAvatar(a, 'lg'),
       h('div', { class: 'ahero__names' },
         h('h2', { class: 'ahero__name' }, a.name),
         h('p', { class: 'ahero__meta' }, [a.ticker, ASSET_TYPES[a.type].label, acc?.name].filter(Boolean).join(' · ')))),
@@ -71,6 +72,14 @@ export function renderAsset(id) {
       }));
     }
   }
+  if (a.type === 'crypto') {
+    rows.push(listRow({
+      title: 'קנייה חודשית',
+      subtitle: a.monthly ? 'נרשמת אוטומטית לפי מחיר היום' : 'לא מוגדרת',
+      trailing: a.monthly ? `${fmtMoney(a.monthly.amount, cur, { d: 0 })} · ב־${a.monthly.day} בחודש` : 'הגדרה',
+      onClick: () => openMonthlySheet(a.id), chevron: true,
+    }));
+  }
   rows.push(stat(isFund ? 'יתרה עודכנה' : 'שווי עודכן', fmtWhen(isFund ? (a.balanceAt ?? a.updatedAt) : a.updatedAt)));
   const statsGroup = group(...rows);
   // צבע לשורת הרווח
@@ -82,6 +91,18 @@ export function renderAsset(id) {
     children.push(h('div', { class: 'stale' }, icon('clock', 18), h('span', null, isFund ? `היתרה לא עודכנה ${stale} ימים. עדכון יתרה מהדוח האחרון יראה לך כמה הקרן הרוויחה.` : `השווי לא עודכן ${stale} ימים. כדאי לעדכן שווי כדי שהנתונים יישארו מדויקים.`)));
   }
   children.push(section('נתונים', statsGroup));
+
+  const info = lookupInfo(a);
+  if (info) {
+    children.push(section('על הנכס', h('div', { class: 'card card--about' },
+      h('div', { class: 'about__tags' },
+        h('span', { class: 'tag' }, CATEGORIES[info.cat]),
+        h('span', { class: 'tag' }, REGIONS[info.region] ?? ''),
+        ),
+      h('div', { class: 'about__name' }, info.name),
+      h('p', { class: 'about__text' }, info.note),
+      h('p', { class: 'foot' }, 'מידע כללי בלבד, לא מתעדכן בזמן אמת ואינו ייעוץ השקעות.'))));
+  }
 
   if (txs.length) {
     children.push(section(`היסטוריית פעולות (${txs.length})`, group(...txs.map((t) => listRow({

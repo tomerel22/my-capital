@@ -2,8 +2,15 @@
 
 import { h, icon } from './ui.js';
 import { ASSET_TYPES } from './finance.js';
+import { coinAvatar } from './institutions.js';
 
 export const pnlClass = (n) => (n > 0.004 ? 'pos' : n < -0.004 ? 'neg' : 'zero');
+
+/** אווטאר לנכס: מטבע קריפטו מוכר מקבל סמל בצבע שלו, כל השאר אייקון לפי סוג */
+export function assetAvatar(a, size = 'md') {
+  if (a.type === 'crypto') { const c = coinAvatar(a.ticker, size); if (c) return c; }
+  return avatar(a.type, size);
+}
 
 export function avatar(type, size = 'md') {
   const t = ASSET_TYPES[type];

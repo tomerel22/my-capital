@@ -67,11 +67,16 @@ export function quickAssetForm({ presetAccountId, onSaved, onNeedAccount, onFull
   const mday = field('ביום בחודש', numInput({ name: 'mday', placeholder: '1' , maxlength: 2 }));
   mday.input.value = '1';
 
+  const cmonthly = field('קנייה חודשית קבועה', numInput({ name: 'cmonthly', placeholder: 'אופציונלי' }), 'סכום במטבע שבחרת. תירשם אוטומטית בכל חודש לפי מחיר המטבע באותו יום, למשל קנייה קבועה של 500 בכל 5 בחודש.');
+  const cmday = field('ביום בחודש', numInput({ name: 'cmday', placeholder: '1', maxlength: 2 }));
+  cmday.input.value = '1';
+  const cryptoExtra = h('div', null, h('div', { class: 'group group--form' }, cmonthly.el, cmday.el));
   const status = h('p', { class: 'group-note', 'aria-live': 'polite' });
   const marketGroup = h('div', null,
     h('div', { class: 'group group--form' }, ticker.el, qty.el, curRow),
     h('h3', { class: 'form__heading' }, 'אופציונלי'),
-    h('div', { class: 'group group--form' }, price.el, cost.el));
+    h('div', { class: 'group group--form' }, price.el, cost.el),
+    cryptoExtra);
   const fundGroup = h('div', null,
     h('div', { class: 'group group--form' }, fname.el, balance.el),
     h('h3', { class: 'form__heading' }, 'אופציונלי'),
@@ -88,6 +93,7 @@ export function quickAssetForm({ presetAccountId, onSaved, onNeedAccount, onFull
   function paint() {
     tiles.forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.type === type)));
     marketGroup.hidden = isFund(type);
+    cryptoExtra.hidden = type !== 'crypto';
     fundGroup.hidden = !isFund(type);
     ticker.el.querySelector('.field__label').textContent = type === 'crypto' ? 'סמל מטבע' : 'סימול / מס׳ נייר';
     ticker.input.placeholder = type === 'crypto' ? 'BTC' : 'QQQ';
@@ -171,13 +177,18 @@ export function quickAssetForm({ presetAccountId, onSaved, onNeedAccount, onFull
     const value = Math.round(q * unit * 100) / 100;
     const c = parseNum(cost.input.value);
     if (cost.input.value.trim() && !(c >= 0)) { cost.err.textContent = 'מספר לא תקין'; return; }
+    const cAmt = type === 'crypto' && cmonthly.input.value.trim() ? parseNum(cmonthly.input.value) : null;
+    if (cAmt !== null && !(cAmt > 0)) { cmonthly.err.textContent = 'מספר לא תקין'; return; }
+    const cDay = Math.round(parseNum(cmday.input.value) || 1);
+    if (cAmt !== null && !(cDay >= 1 && cDay <= 28)) { cmday.err.textContent = 'יום בין 1 ל־28'; return; }
     const res = store.importHoldings({
       accountId: account.get(), currency, type,
       rows: [{ ticker: sym, name, quantity: q, value, invested: cost.input.value.trim() ? c : null }],
     });
     if (!res.ok) { ticker.err.textContent = res.error; return; }
     const asset = store.getData().assets.find((a) => a.accountId === account.get() && a.ticker === sym);
-    done(asset, `${res.updated ? 'עודכן' : 'נוסף'}: ${asset?.name ?? sym} · ${fmtMoney(value, currency, { d: 2 })}`);
+    if (cAmt !== null && asset) store.setMonthly(asset.id, { amount: cAmt, day: cDay });
+    done(asset, `${res.updated ? 'עודכן' : 'נוסף'}: ${asset?.name ?? sym} · ${fmtMoney(value, currency, { d: 2 })}${cAmt !== null ? ' · קנייה חודשית אוטומטית' : ''}`);
   });
 
   paint();

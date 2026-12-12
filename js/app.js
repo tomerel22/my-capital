@@ -2,6 +2,7 @@
 
 import { refreshRate } from './rateSync.js';
 import { refreshQuotes } from './quoteSync.js';
+import { runMonthlyBuys } from './dca.js';
 import { closeAllOverlays, h, icon, initViewportVars, toast } from './ui.js';
 import * as store from './store.js';
 import * as security from './security.js';
@@ -9,6 +10,7 @@ import { defineRoutes, parseHash, setRenderer } from './router.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderPortfolio, setPortfolioView } from './views/portfolio.js';
 import { renderAsset } from './views/asset.js';
+import { renderInvest } from './views/invest.js';
 import { renderAdd } from './views/add.js';
 import { renderSettings } from './views/settings.js';
 import { setPrivacyCover, showLock } from './views/lock.js';
@@ -23,10 +25,10 @@ let io = null;
 let queued = false;
 const scrollPos = new Map();
 
-const TAB_OF = { dashboard: 'dashboard', portfolio: 'portfolio', asset: 'portfolio', add: 'add', settings: 'settings' };
-const DEPTH = { asset: 1 };
+const TAB_OF = { dashboard: 'dashboard', portfolio: 'portfolio', asset: 'portfolio', add: 'add', settings: 'settings', invest: 'dashboard' };
+const DEPTH = { asset: 1, invest: 1 };
 
-defineRoutes({ dashboard: 1, portfolio: 1, asset: 1, add: 1, settings: 1 });
+defineRoutes({ dashboard: 1, portfolio: 1, asset: 1, add: 1, settings: 1, invest: 1 });
 
 function buildRoute(route) {
   switch (route.name) {
@@ -39,6 +41,7 @@ function buildRoute(route) {
     }
     case 'asset': return renderAsset(route.arg);
     case 'add': return renderAdd(route.params);
+    case 'invest': return renderInvest();
     case 'settings': return renderSettings();
     default: return renderDashboard();
   }
@@ -111,6 +114,7 @@ function onVisible() {
   store.applyMonthlyDeposits();
   refreshRate();
   refreshQuotes();
+  runMonthlyBuys().then((n) => { if (n) refreshQuotes({ force: true }); });
   if (security.hasPin() && !locked && hiddenAt) {
     const away = (Date.now() - hiddenAt) / 1000;
     if (away >= store.getDevice().autoLock) lock();
@@ -172,6 +176,7 @@ function boot() {
   }
   refreshRate();
   refreshQuotes();
+  runMonthlyBuys().then((n) => { if (n) refreshQuotes({ force: true }); });
   security.detectBio().then((on) => { if (on) scheduleRender(); });
   registerSW();
 }
