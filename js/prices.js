@@ -24,3 +24,30 @@ export async function fetchUsdIls(timeoutMs = 8000) {
   }
   throw lastErr;
 }
+
+// ───────── מחירי מניות (אופציונלי, דורש מפתח חינמי של המשתמש) ─────────
+// שירות: Finnhub (מניות ו־ETF אמריקאיים). נשלח רק סימול הנייר, בלי כמויות, חשבון או מזהה.
+export const QUOTE_HOST = 'https://finnhub.io';
+
+export class QuoteError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+/** מחיר אחרון של סימול, או null אם הסימול לא מוכר. זורק QuoteError('auth'|'limit'|'net') */
+export async function fetchQuote(symbol, key, timeoutMs = 8000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const url = `${QUOTE_HOST}/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(key)}`;
+    const res = await fetch(url, { signal: ctl.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (res.status === 401 || res.status === 403) throw new QuoteError('auth', 'המפתח לא תקין');
+    if (res.status === 429) throw new QuoteError('limit', 'חרגת ממגבלת הבקשות, נסה שוב בעוד דקה');
+    if (!res.ok) throw new QuoteError('net', `שגיאת שרת ${res.status}`);
+    const j = await res.json();
+    const p = Number(j?.c);
+    return Number.isFinite(p) && p > 0 ? p : null;
+  } catch (e) {
+    if (e instanceof QuoteError) throw e;
+    throw new QuoteError('net', 'אין חיבור');
+  } finally { clearTimeout(timer); }
+}

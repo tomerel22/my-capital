@@ -659,3 +659,7 @@ body.is-covered::after { content: ""; position: fixed; inset: 0; z-index: 90; ba
 @media (max-height: 640px) {
   .hero__value { font-size: 38px; }
 }
+
+.prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.prose ol { padding-inline-start: 20px; margin: 8px 0; }
+.prose li { margin: 4px 0; }

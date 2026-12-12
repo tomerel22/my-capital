@@ -9,7 +9,7 @@ const DATA_KEY = 'mycapital.data.v1';
 const DEVICE_KEY = 'mycapital.device.v1';
 
 let data = emptyData();
-let device = { onboarded: false, lastBackupAt: null, autoLock: 60, autoRate: true, rateAt: null };
+let device = { onboarded: false, lastBackupAt: null, autoLock: 60, autoRate: true, rateAt: null, quoteKey: '', quotesAt: null };
 const listeners = new Set();
 let lastError = null;
 
@@ -245,6 +245,34 @@ export function applyFetchedRate(rate) {
   else emit();
   return { ok: true };
 }
+
+/** מפתח שירות המחירים נשמר במכשיר בלבד, ולא נכנס לגיבוי */
+export function setQuoteKey(key) {
+  device.quoteKey = String(key ?? '').trim().slice(0, 80);
+  if (!device.quoteKey) device.quotesAt = null;
+  persistDevice();
+  emit();
+}
+
+/** מעדכן שווי לנכסי מניות/ETF בדולר לפי מחירים: prices = { TICKER: price }. שורה אחת לכל נכס, בלי פעולה בהיסטוריה */
+export function applyQuotes(prices) {
+  const now = Date.now();
+  let updated = 0;
+  const targets = data.assets.filter((a) => quotable(a) && prices[a.ticker.toUpperCase()] > 0);
+  device.quotesAt = now;
+  persistDevice();
+  if (!targets.length) { emit(); return 0; }
+  mutate(() => {
+    for (const a of targets) {
+      const value = Math.round(a.quantity * prices[a.ticker.toUpperCase()] * 100) / 100;
+      if (value !== a.value) { a.value = value; a.updatedAt = now; updated++; }
+    }
+  });
+  return updated;
+}
+
+/** נכס שאפשר לתמחר אוטומטית: מניה/ETF בדולר עם סימול וכמות */
+export const quotable = (a) => a.type === 'stock' && a.currency === 'USD' && !!a.ticker && a.quantity > 0 && /^[A-Za-z][A-Za-z0-9.\-]{0,9}$/.test(a.ticker);
 
 export function setAutoLock(seconds) {
   device.autoLock = seconds;
