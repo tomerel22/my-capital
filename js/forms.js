@@ -80,6 +80,7 @@ function dateField({ name, label, value }) {
   return f;
 }
 
+export { selectField, groupOf };
 const groupOf = (...fields) => h('div', { class: 'group group--form' }, fields.map((f) => f.el ?? f));
 const note = (text, cls = '') => h('p', { class: `group-note ${cls}` }, text);
 
