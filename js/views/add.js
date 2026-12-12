@@ -2,12 +2,14 @@ import { h, segmented } from '../ui.js';
 import * as store from '../store.js';
 import { accountForm, assetForm, txForm } from '../forms.js';
 import { screen } from '../components.js';
+import { importForm } from './importer.js';
 import { navigate } from '../router.js';
 
 const MODES = [
   { value: 'tx', label: 'פעולה' },
   { value: 'asset', label: 'נכס' },
   { value: 'account', label: 'חשבון' },
+  { value: 'import', label: 'ייבוא' },
 ];
 
 export function renderAdd(params) {
@@ -29,6 +31,11 @@ export function renderAdd(params) {
     if (mode === 'account') {
       form = accountForm({
         onSaved: (acc) => { mode = 'asset'; history.replaceState(null, '', `#/add?mode=asset&account=${encodeURIComponent(acc.id)}`); paint({ account: acc.id }); },
+      });
+    } else if (mode === 'import') {
+      form = importForm({
+        onDone: () => navigate('#/portfolio'),
+        onNeedAccount: () => { mode = 'account'; history.replaceState(null, '', '#/add?mode=account'); paint(); },
       });
     } else if (mode === 'asset') {
       form = assetForm({

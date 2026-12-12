@@ -151,6 +151,41 @@ export function deleteAsset(id) {
   });
 }
 
+/**
+ * ייבוא אחזקות (למשל מטקסט שהועתק מצילום מסך). נכס קיים באותו חשבון עם אותו סימול מתעדכן
+ * (כמות ושווי, ועלות רק אם הוזנה); אחרת נוצר נכס חדש. הכול בשמירה אחת.
+ */
+export function importHoldings({ accountId, currency, type, rows }) {
+  if (!getAccount(accountId)) return { ok: false, error: 'בחר חשבון' };
+  const now = Date.now();
+  let created = 0;
+  let updated = 0;
+  const next = [];
+  for (const r of rows) {
+    const existing = data.assets.find((a) => a.accountId === accountId && a.ticker && a.ticker === r.ticker);
+    const invested = Number.isFinite(r.invested) ? r.invested : null;
+    if (existing) {
+      const v = validateAssetInput({ ...existing, quantity: r.quantity, value: r.value, invested: invested ?? existing.invested }, data.accounts);
+      if (!v.ok) return { ok: false, error: `${r.ticker}: ${Object.values(v.errors)[0]}` };
+      next.push({ existing, patch: v.value });
+    } else {
+      const v = validateAssetInput({
+        accountId, type, name: r.ticker, ticker: r.ticker, currency,
+        quantity: r.quantity, value: r.value, invested: invested ?? r.value,
+      }, data.accounts);
+      if (!v.ok) return { ok: false, error: `${r.ticker}: ${Object.values(v.errors)[0]}` };
+      next.push({ fresh: v.value });
+    }
+  }
+  mutate(() => {
+    for (const n of next) {
+      if (n.existing) { Object.assign(n.existing, n.patch, { updatedAt: now }); updated++; }
+      else { data.assets.push({ id: newId(), ...n.fresh, createdAt: now, updatedAt: now }); created++; }
+    }
+  });
+  return { ok: true, created, updated };
+}
+
 // ───────── פעולות ─────────
 export function recordTransaction(assetId, input, { date, note }) {
   const asset = getAsset(assetId);
