@@ -124,8 +124,41 @@ function zoomCrop(canvas, x0, y0, x1, y1) {
 const PRICE = /^\d{1,3}(?:,\d{3})*\.\d{1,4}$/;
 
 /** מנתח צילום מסך אחד. מחזיר { rows, currency } */
+/**
+ * מסך בנוי כרטיסים (אפליקציות ברוקר ישראליות): מספר נייר בן 6-8 ספרות, ומתחתיו שורת מספרים:
+ * אחרון (משמאל, באגורות), שינוי יומי, שווי נוכחי בשקלים (מימין). הכמות לא מוצגת ולכן נגזרת: שווי ÷ (אחרון ÷ 100).
+ */
+const NUM = /^(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)$/;
+const cleanNum = (t) => { const m = /(\d[\d,]*(?:\.\d+)?)$/.exec(t); return m && !/[%()]/.test(t) && !/^[-+(]/.test(t) ? m[1] : null; };
+
+function analyzeCards(A, width) {
+  const ids = A.words.filter((w) => /^\d{6,8}$/.test(w.text) && w.conf >= 50 && w.x0 > width * 0.4).sort((a, b) => a.y0 - b.y0);
+  if (!ids.length) return null;
+  const pitch = median(ids.slice(1).map((w, i) => w.y0 - ids[i].y0).filter((d) => d > 40)) || 300;
+  const rows = [];
+  for (const id of ids) {
+    const nums = A.words
+      .filter((w) => w.y0 >= id.y1 - 4 && w.y0 <= id.y1 + pitch * 0.45 && w.conf >= 25)
+      .map((w) => ({ w, n: cleanNum(w.text) })).filter((x) => x.n && NUM.test(x.n));
+    if (!nums.length) continue;
+    const last = nums.filter((x) => x.w.x0 < width * 0.4).sort((a, b) => a.w.x0 - b.w.x0)[0];
+    const val = nums.filter((x) => x.w.x1 > width * 0.6).sort((a, b) => b.w.x1 - a.w.x1)[0];
+    if (!last || !val) continue;
+    const L = Number(last.n.replace(/,/g, '')), V = Number(val.n.replace(/,/g, ''));
+    if (!(L > 0) || !(V > 0)) continue;
+    // המחיר מוצג באגורות: מנסים כמות שלמה כך ש-כמות × (אחרון ÷ 100) ≈ שווי
+    const q = V / (L / 100);
+    const qi = Math.round(q);
+    const fits = qi >= 1 && Math.abs(qi * L / 100 - V) <= Math.max(0.06, V * 0.0006);
+    rows.push({ ticker: id.text, quantity: fits ? qi : null, price: L / 100, value: V, currency: 'ILS' });
+  }
+  return rows.length ? rows : null;
+}
+
 async function analyzeCanvas(worker, canvas) {
   const A = await pass(worker, canvas, '', '3');
+  const cards = analyzeCards(A, canvas.width);
+  if (cards) return { rows: cards, currency: 'ILS' };
   const B = await pass(worker, canvas, DIGITS, '11');
 
   const tickers = A.words
@@ -207,6 +240,6 @@ export async function recognizeHoldings(files, onProgress = () => {}) {
   } finally {
     await worker.terminate();
   }
-  const rows = [...merged.values()].map((r) => ({ ...r, value: r.quantity && r.price ? Math.round(r.quantity * r.price * 100) / 100 : null }));
+  const rows = [...merged.values()].map((r) => ({ ...r, value: r.quantity && r.price ? Math.round(r.quantity * r.price * 100) / 100 : (r.value ?? null) }));
   return { rows, currency };
 }

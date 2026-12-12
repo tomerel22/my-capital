@@ -46,7 +46,7 @@ export function importForm({ onDone, onNeedAccount }) {
 
   function showRows(parsed, cur, skipped, emptyMsg) {
     rows = parsed.map((r) => ({
-      ticker: r.ticker, qtyRaw: r.quantity ? String(r.quantity) : '', priceRaw: r.price ? String(r.price) : '', skip: false, investedRaw: '',
+      ticker: r.ticker, qtyRaw: r.quantity ? String(r.quantity) : '', priceRaw: r.price ? String(r.price) : '', skip: false, investedRaw: '', nameRaw: '', cur: r.currency ?? null,
     }));
     if (cur) { currency = cur; curSeg.set(currency); }
     results.replaceChildren();
@@ -98,7 +98,7 @@ export function importForm({ onDone, onNeedAccount }) {
       list,
       h('button', {
         class: 'btn btn--secondary import__add', type: 'button',
-        onclick: () => { rows.push({ ticker: '', qtyRaw: '', priceRaw: '', skip: false, investedRaw: '' }); paintRows(); list.lastElementChild?.querySelector('.import__in--t')?.focus(); },
+        onclick: () => { rows.push({ ticker: '', qtyRaw: '', priceRaw: '', skip: false, investedRaw: '', nameRaw: '', cur: null }); paintRows(); list.lastElementChild?.querySelector('.import__in--t')?.focus(); },
       }, icon('plus', 18), h('span', null, 'הוספת נייר שלא זוהה')),
       h('p', { class: 'group-note' }, 'כשמוגדר מפתח מחירים, מחיר חסר מושלם אוטומטית לפי הסימול. המסך אינו מציג עלות, ולכן אם לא תזין "עלות כוללת" לשורה, ההון המושקע יוגדר שווה לשווי והרווח יוצג כ־0 עד שתעדכן. בנכס קיים, ללא עלות נשמרת העלות הקיימת.'),
       skipped ? h('p', { class: 'group-note' }, `${skipped} שורות בלי כמות או מחיר דולגו.`) : null,
@@ -114,7 +114,7 @@ export function importForm({ onDone, onNeedAccount }) {
     if (!t || r.priceRaw.trim() || r.fetching) return;
     r.fetching = true;
     r.priceEl?.setAttribute('placeholder', 'מביא…');
-    const q = await lookupQuote(t, { withName: false, currency });
+    const q = await lookupQuote(t, { withName: false, currency: r.cur ?? currency });
     r.fetching = false;
     r.priceEl?.setAttribute('placeholder', q.price ? '' : 'הזן מחיר');
     if (q.price && !r.priceRaw.trim() && r.ticker.trim().toUpperCase() === t) {
@@ -148,19 +148,28 @@ export function importForm({ onDone, onNeedAccount }) {
         class: 'import__inv', type: 'text', inputmode: 'decimal', dir: 'ltr', placeholder: ex ? `עלות (קיים ${fmtMoney(ex.invested, currency)})` : 'עלות כוללת (אופציונלי)',
         autocomplete: 'off', 'aria-label': `עלות כוללת עבור ${r.ticker}`,
       });
+      const nameIn = h('input', { class: 'import__inv import__name', type: 'text', dir: 'auto', placeholder: 'שם הנכס (אופציונלי)', autocomplete: 'off', 'aria-label': `שם עבור ${r.ticker}` });
+      nameIn.value = r.nameRaw;
+      nameIn.addEventListener('input', () => { r.nameRaw = nameIn.value; });
       inv.value = r.investedRaw;
       inv.addEventListener('input', () => { r.investedRaw = inv.value; });
-      const valueEl = h('span', { class: 'import__value' }, fmtMoney(rowValue(r), currency, { d: 2 }));
+      const rc = () => r.cur ?? currency;
+      const valueEl = h('span', { class: 'import__value' }, fmtMoney(rowValue(r), rc(), { d: 2 }));
       const badge = h('span', { class: `badge ${ex ? 'badge--upd' : 'badge--new'}` }, ex ? 'עדכון' : 'חדש');
       const upd = r.upd = () => {
-        valueEl.textContent = rowValue(r) == null ? '—' : fmtMoney(rowValue(r), currency, { d: 2 });
+        valueEl.textContent = rowValue(r) == null ? '—' : fmtMoney(rowValue(r), rc(), { d: 2 });
         const e2 = existingFor(r.ticker.trim().toUpperCase());
         badge.className = `badge ${e2 ? 'badge--upd' : 'badge--new'}`;
         badge.textContent = e2 ? 'עדכון' : 'חדש';
       };
       return h('div', { class: `import__row${r.skip ? ' is-skipped' : ''}` },
         h('div', { class: 'import__top' },
-          badge, valueEl,
+          badge,
+          h('button', {
+            class: 'import__cur', type: 'button', 'aria-label': 'מטבע השורה, לחיצה להחלפה',
+            onclick: () => { r.cur = rc() === 'ILS' ? 'USD' : 'ILS'; paintRows(); },
+          }, rc() === 'ILS' ? '₪' : '$'),
+          valueEl,
           h('button', {
             class: 'import__skip', type: 'button', 'aria-label': r.skip ? `החזר את ${r.ticker}` : `הסר את ${r.ticker}`,
             onclick: () => { r.skip = !r.skip; paintRows(); updateSubmit(); },
@@ -169,6 +178,7 @@ export function importForm({ onDone, onNeedAccount }) {
           field('סימול', 'import__in--t', r.ticker, 'text', (v) => { r.ticker = v; upd(); }, () => autofill(r)),
           field('יחידות', '', r.qtyRaw, 'decimal', (v) => { r.qtyRaw = v; upd(); }),
           field('מחיר', '', r.priceRaw, 'decimal', (v) => { r.priceRaw = v; upd(); }, null, (el) => { r.priceEl = el; })),
+        r.skip ? null : nameIn,
         r.skip ? null : inv);
     }));
     updateSubmit();
@@ -214,6 +224,7 @@ export function importForm({ onDone, onNeedAccount }) {
       accountId: accountField.get(), currency, type: typeField.get(),
       rows: chosen.map((r) => ({
         ticker: r.ticker.trim().toUpperCase(), quantity: parseNum(r.qtyRaw), value: rowValue(r),
+        currency: r.cur ?? undefined, name: r.nameRaw.trim() || undefined,
         invested: r.investedRaw.trim() ? parseNum(r.investedRaw) : null,
       })),
     });
