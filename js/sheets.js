@@ -1,0 +1,134 @@
+// גיליונות משותפים (עריכה, פעולה חדשה, פרטי פעולה, שער חליפין).
+
+import { h, openSheet, confirmDialog, button, toast } from './ui.js';
+import * as store from './store.js';
+import { accountForm, assetForm, txForm, confirmDeleteAccount, confirmDeleteAsset } from './forms.js';
+import { ASSET_TYPES, TX_TYPES, undoStatus, validateRate } from './finance.js';
+import { fmtDate, fmtMoney, fmtQty, parseNum } from './format.js';
+import { pnlClass } from './components.js';
+
+export function openRateSheet() {
+  const rate = store.getRate();
+  const input = h('input', {
+    class: 'field__input field__input--num', type: 'text', inputmode: 'decimal', dir: 'ltr',
+    autocomplete: 'off', spellcheck: 'false', 'aria-label': 'שער דולר-שקל',
+  });
+  input.value = String(rate);
+  const err = h('div', { class: 'field__error', role: 'alert' });
+  const hint = h('p', { class: 'group-note' });
+  const paint = () => {
+    const v = parseNum(input.value);
+    hint.textContent = Number.isFinite(v) && v > 0
+      ? `דוגמה: $1,000 = ${fmtMoney(v * 1000, 'ILS')}`
+      : '';
+  };
+  input.addEventListener('input', () => { err.textContent = ''; paint(); });
+  const form = h('form', { class: 'form', novalidate: true },
+    h('div', { class: 'group group--form' },
+      h('div', { class: 'field' },
+        h('label', { class: 'field__row' },
+          h('span', { class: 'field__label' }, '$1 שווה'),
+          h('span', { class: 'field__control' }, input, h('span', { class: 'field__suffix' }, '₪'))),
+        err)),
+    hint,
+    h('p', { class: 'group-note' }, 'השער מוזן ידנית ומשמש רק להמרת נכסים בדולר לשקלים בסיכומים. הוא לא מתעדכן לבד – אין שום קריאת רשת.'),
+    button({ label: 'שמירה', type: 'submit' }));
+  const sheet = openSheet({ title: 'שער דולר–שקל', content: form });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = validateRate(parseNum(input.value));
+    if (!v.ok) { err.textContent = v.error; err.parentElement.classList.add('has-error'); return; }
+    store.setRate(v.value);
+    toast('השער עודכן', { kind: 'success' });
+    sheet.close();
+  });
+  paint();
+}
+
+export function openNewTxSheet(assetId, type) {
+  const sheet = openSheet({
+    title: type ? TX_TYPES[type].label : 'פעולה חדשה',
+    content: txForm({ assetId, initialType: type, onSaved: () => sheet.close() }),
+    closeLabel: 'ביטול',
+  });
+}
+
+export function openEditAssetSheet(assetId, { onDeleted } = {}) {
+  const asset = store.getAsset(assetId);
+  if (!asset) return;
+  const sheet = openSheet({
+    title: 'עריכת נכס',
+    closeLabel: 'ביטול',
+    content: assetForm({
+      initial: asset,
+      onSaved: () => sheet.close(),
+      onDelete: async () => {
+        if (await confirmDeleteAsset(asset)) {
+          store.deleteAsset(asset.id);
+          sheet.close();
+          toast('הנכס נמחק');
+          onDeleted?.();
+        }
+      },
+    }),
+  });
+}
+
+export function openAccountSheet(account, { onSaved, onDeleted } = {}) {
+  const sheet = openSheet({
+    title: account ? 'עריכת חשבון' : 'חשבון חדש',
+    closeLabel: 'ביטול',
+    content: accountForm({
+      initial: account,
+      onSaved: (acc) => { sheet.close(); onSaved?.(acc); },
+      onDelete: async () => {
+        if (await confirmDeleteAccount(account)) {
+          store.deleteAccount(account.id);
+          sheet.close();
+          toast('החשבון נמחק');
+          onDeleted?.();
+        }
+      },
+    }),
+  });
+}
+
+export function openTxDetailSheet(txId) {
+  const tx = store.getData().transactions.find((t) => t.id === txId);
+  const asset = tx && store.getAsset(tx.assetId);
+  if (!tx || !asset) return;
+  const cur = asset.currency;
+  const st = undoStatus(asset, tx, store.getData().transactions);
+  const kv = (k, v, cls = '') => h('div', { class: 'row' },
+    h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, k)),
+    h('span', { class: 'row__end' }, h('span', { class: `row__value ${cls}` }, v)));
+
+  const rows = [kv('נכס', asset.name), kv('סוג', TX_TYPES[tx.type].label), kv('תאריך', fmtDate(tx.date))];
+  if (tx.quantity != null) rows.push(kv('כמות', fmtQty(tx.quantity)));
+  if (tx.price != null) rows.push(kv('מחיר ליחידה', fmtMoney(tx.price, cur, { d: 2 })));
+  rows.push(kv(tx.type === 'valuation' ? 'שווי חדש' : 'סכום', fmtMoney(tx.amount, cur, { d: 2 })));
+  if (tx.realized != null) rows.push(kv('רווח ממומש', fmtMoney(tx.realized, cur, { d: 2, sign: true }), pnlClass(tx.realized)));
+  if (tx.note) rows.push(kv('הערה', tx.note));
+
+  const delta = (label, a, b, fmt) => kv(label, `${fmt(a)}  ←  ${fmt(b)}`);
+  const effect = [
+    ASSET_TYPES[asset.type].qty ? delta('כמות', tx.before.quantity, tx.after.quantity, fmtQty) : null,
+    delta('הון מושקע', tx.before.invested, tx.after.invested, (n) => fmtMoney(n, cur, { d: 2 })),
+    delta('שווי', tx.before.value, tx.after.value, (n) => fmtMoney(n, cur, { d: 2 })),
+  ].filter(Boolean);
+
+  const content = h('div', { class: 'form' },
+    h('div', { class: 'group' }, rows),
+    h('h3', { class: 'form__heading' }, 'השפעה על הנכס'),
+    h('div', { class: 'group' }, effect),
+    st.ok ? button({
+      label: 'ביטול הפעולה', kind: 'danger', ic: 'undo',
+      onClick: async () => {
+        const ok = await confirmDialog({ title: 'לבטל את הפעולה?', message: 'הנכס יחזור למצבו שלפני הפעולה, והפעולה תימחק מההיסטוריה.', confirmLabel: 'ביטול הפעולה', cancelLabel: 'חזרה', destructive: true });
+        if (!ok) return;
+        const r = store.undoTransaction(tx.id);
+        if (r.ok) { toast('הפעולה בוטלה', { kind: 'success' }); sheet.close(); } else toast(r.reason, { kind: 'error' });
+      },
+    }) : h('p', { class: 'group-note' }, st.reason));
+  const sheet = openSheet({ title: 'פרטי פעולה', content });
+}

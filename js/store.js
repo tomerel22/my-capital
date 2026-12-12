@@ -1,0 +1,237 @@
+// שכבת האחסון: מצב אפליקציה אחד, נשמר ב-localStorage של הדפדפן בלבד.
+// אין שום קריאת רשת. הקוד והגיבוי מופרדים: PIN ונתוני מכשיר נשמרים בנפרד ולא מיוצאים.
+
+import { buildTransaction, newId, validateAccountInput, validateAssetInput, validateRate, undoStatus } from './finance.js';
+import { emptyData, buildExport, parseBackup, sanitizeData } from './schema.js';
+import { buildDemoData } from './demo.js';
+
+const DATA_KEY = 'mycapital.data.v1';
+const DEVICE_KEY = 'mycapital.device.v1';
+
+let data = emptyData();
+let device = { onboarded: false, lastBackupAt: null, autoLock: 60 };
+const listeners = new Set();
+let lastError = null;
+
+function readJSON(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function init() {
+  const dev = readJSON(DEVICE_KEY);
+  if (dev && typeof dev === 'object') device = { ...device, ...dev };
+
+  const raw = localStorage.getItem(DATA_KEY);
+  if (raw == null) {
+    // הפעלה ראשונה: נתוני דמו מסומנים
+    data = buildDemoData();
+    persist();
+    return { firstRun: true, corrupt: false };
+  }
+  try {
+    data = sanitizeData(JSON.parse(raw));
+    return { firstRun: false, corrupt: false };
+  } catch {
+    try { localStorage.setItem(`${DATA_KEY}.corrupt`, raw); } catch { /* ignore */ }
+    data = emptyData();
+    persist();
+    return { firstRun: false, corrupt: true };
+  }
+}
+
+function persist() {
+  try {
+    localStorage.setItem(DATA_KEY, JSON.stringify(data));
+    lastError = null;
+    return true;
+  } catch (e) {
+    lastError = e;
+    return false;
+  }
+}
+
+function persistDevice() {
+  try { localStorage.setItem(DEVICE_KEY, JSON.stringify(device)); } catch { /* ignore */ }
+}
+
+function emit() { for (const fn of listeners) fn(); }
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** מפעיל שינוי על העתק, שומר, ומשחזר אם השמירה נכשלה */
+function mutate(fn) {
+  const snapshot = JSON.stringify(data);
+  const result = fn();
+  if (!persist()) {
+    data = JSON.parse(snapshot);
+    throw new Error('השמירה נכשלה – ייתכן שאין מקום פנוי באחסון הדפדפן.');
+  }
+  emit();
+  return result;
+}
+
+// ───────── קריאה ─────────
+export const getData = () => data;
+export const getDevice = () => device;
+export const getRate = () => data.settings.usdIls;
+export const isDemo = () => data.settings.demo;
+export const getAccount = (id) => data.accounts.find((a) => a.id === id);
+export const getAsset = (id) => data.assets.find((a) => a.id === id);
+export const assetsOf = (accountId) => data.assets.filter((a) => a.accountId === accountId);
+export const txOf = (assetId) =>
+  data.transactions
+    .filter((t) => t.assetId === assetId)
+    .sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1));
+export const recentTx = (n) =>
+  [...data.transactions]
+    .sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1))
+    .slice(0, n);
+export const lastUpdated = () => data.assets.reduce((m, a) => Math.max(m, a.updatedAt), 0) || null;
+export const hasData = () => data.assets.length > 0 || data.accounts.length > 0;
+
+// ───────── חשבונות ─────────
+export function addAccount(input) {
+  const v = validateAccountInput(input, data.accounts);
+  if (!v.ok) return v;
+  const account = { id: newId(), ...v.value, createdAt: Date.now() };
+  mutate(() => data.accounts.push(account));
+  return { ok: true, account };
+}
+
+export function updateAccount(id, input) {
+  const v = validateAccountInput(input, data.accounts, id);
+  if (!v.ok) return v;
+  mutate(() => Object.assign(getAccount(id), v.value));
+  return { ok: true };
+}
+
+export function deleteAccount(id) {
+  mutate(() => {
+    const assetIds = new Set(assetsOf(id).map((a) => a.id));
+    data.transactions = data.transactions.filter((t) => !assetIds.has(t.assetId));
+    data.assets = data.assets.filter((a) => a.accountId !== id);
+    data.accounts = data.accounts.filter((a) => a.id !== id);
+  });
+}
+
+// ───────── נכסים ─────────
+export function addAsset(input) {
+  const v = validateAssetInput(input, data.accounts);
+  if (!v.ok) return v;
+  const now = Date.now();
+  const asset = { id: newId(), ...v.value, createdAt: now, updatedAt: now };
+  mutate(() => data.assets.push(asset));
+  return { ok: true, asset };
+}
+
+export function updateAsset(id, input) {
+  const v = validateAssetInput(input, data.accounts);
+  if (!v.ok) return v;
+  mutate(() => {
+    const a = getAsset(id);
+    const valueChanged = a.value !== v.value.value || a.invested !== v.value.invested || a.quantity !== v.value.quantity;
+    Object.assign(a, v.value);
+    if (valueChanged) a.updatedAt = Date.now();
+  });
+  return { ok: true };
+}
+
+export function deleteAsset(id) {
+  mutate(() => {
+    data.transactions = data.transactions.filter((t) => t.assetId !== id);
+    data.assets = data.assets.filter((a) => a.id !== id);
+  });
+}
+
+// ───────── פעולות ─────────
+export function recordTransaction(assetId, input, { date, note }) {
+  const asset = getAsset(assetId);
+  if (!asset) return { ok: false, errors: { _: 'הנכס לא נמצא' } };
+  const lastCreated = data.transactions.reduce((m, t) => Math.max(m, t.createdAt), 0);
+  const now = Math.max(Date.now(), lastCreated + 1);
+  const res = buildTransaction(asset, input, { date, note, now });
+  if (!res.ok) return res;
+  mutate(() => {
+    data.transactions.push(res.tx);
+    Object.assign(asset, res.asset);
+  });
+  return { ok: true, tx: res.tx };
+}
+
+export function undoTransaction(txId) {
+  const tx = data.transactions.find((t) => t.id === txId);
+  const asset = tx && getAsset(tx.assetId);
+  if (!tx || !asset) return { ok: false, reason: 'הפעולה לא נמצאה' };
+  const st = undoStatus(asset, tx, data.transactions);
+  if (!st.ok) return st;
+  mutate(() => {
+    Object.assign(asset, tx.before, { updatedAt: Date.now() });
+    data.transactions = data.transactions.filter((t) => t.id !== txId);
+  });
+  return { ok: true };
+}
+
+// ───────── הגדרות ─────────
+export function setRate(raw) {
+  const v = validateRate(raw);
+  if (!v.ok) return v;
+  mutate(() => { data.settings.usdIls = v.value; });
+  return { ok: true };
+}
+
+export function setAutoLock(seconds) {
+  device.autoLock = seconds;
+  persistDevice();
+  emit();
+}
+
+export function markOnboarded() {
+  device.onboarded = true;
+  persistDevice();
+}
+
+// ───────── גיבוי ושחזור ─────────
+export function exportBackup() {
+  const json = JSON.stringify(buildExport(data), null, 2);
+  return { json, filename: `my-capital-backup-${new Date().toISOString().slice(0, 10)}.json` };
+}
+
+export function markBackedUp() {
+  device.lastBackupAt = Date.now();
+  persistDevice();
+  emit();
+}
+
+/** בדיקה בלבד – מחזיר סיכום או זורק DataError */
+export function previewImport(text) {
+  const parsed = parseBackup(text);
+  return { parsed, counts: { accounts: parsed.accounts.length, assets: parsed.assets.length, transactions: parsed.transactions.length } };
+}
+
+export function applyImport(parsed) {
+  mutate(() => { data = parsed; });
+}
+
+export function loadDemo() {
+  mutate(() => { data = buildDemoData(); });
+}
+
+export function clearAll() {
+  mutate(() => { data = emptyData(); });
+}
+
+export const backupOverdue = () => {
+  if (!data.assets.length || data.settings.demo) return false;
+  const t = device.lastBackupAt;
+  return !t || Date.now() - t > 30 * 86400000;
+};
+
+export const lastSaveError = () => lastError;
