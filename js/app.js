@@ -164,6 +164,7 @@ function boot() {
   } else {
     render();
   }
+  security.detectBio().then((on) => { if (on) scheduleRender(); });
   registerSW();
 }
 

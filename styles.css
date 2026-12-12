@@ -605,6 +605,8 @@ body.is-covered::after { content: ""; position: fixed; inset: 0; z-index: 90; ba
 .lock__title { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
 .lock__sub { font-size: 15px; color: var(--text-2); margin-top: 6px; min-height: 22px; text-align: center; }
 .lock.is-throttled .pin__pad { opacity: 0.35; pointer-events: none; }
+.lock__bio { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 18px; border-radius: 99px; background: var(--surface); color: var(--accent); font-size: 16px; font-weight: 500; }
+.lock__bio:active { background: var(--fill); }
 .lock__forgot { margin-top: 18px; padding: 8px 12px; font-size: 14px; color: var(--text-2); }
 
 .pin { display: flex; flex-direction: column; align-items: center; width: 100%; --key: min(74px, 10.6vh); }

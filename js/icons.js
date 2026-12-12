@@ -34,6 +34,7 @@ const P = {
   phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
   layers: '<path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M3.5 12.5L12 17l8.5-4.5"/>',
   empty: '<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4 10h16M9 14.5h6"/>',
+  face: '<path d="M4 8.5V7a3 3 0 0 1 3-3h1.5M15.5 4H17a3 3 0 0 1 3 3v1.5M20 15.5V17a3 3 0 0 1-3 3h-1.5M8.5 20H7a3 3 0 0 1-3-3v-1.5"/><path d="M9 9.5v1.5M15 9.5v1.5M12 9.5v3.2a.8.8 0 0 1-.8.8H11M9 16c.9.8 1.9 1.2 3 1.2s2.1-.4 3-1.2"/>',
   undo: '<path d="M9 8H15a4.5 4.5 0 0 1 0 9H8"/><path d="M11.5 4.5L8 8l3.5 3.5"/>',
 };
 

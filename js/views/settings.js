@@ -6,10 +6,10 @@ import { fmtAgo } from '../format.js';
 import { DataError } from '../schema.js';
 import { group, listRow, noteCard, screen, section } from '../components.js';
 import { openAccountSheet, openRateSheet } from '../sheets.js';
-import { changePinFlow, disablePinFlow, enablePinFlow } from './lock.js';
+import { changePinFlow, disablePinFlow, enableBioFlow, enablePinFlow } from './lock.js';
 import { navigate, rerender } from '../router.js';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 const AUTO_LOCK = [
   { value: 0, label: 'מיד' },
@@ -32,6 +32,7 @@ function openSecurityInfo() {
     { tag: 'h3', text: 'ממה היא מגנה' },
     'מי שמחזיק בטלפון שלך כשהוא פתוח, ופותח את האפליקציה, לא יראה כלום בלי הקוד. כשהאפליקציה עוברת לרקע המסך מוסתר, והיא ננעלת מחדש לפי הזמן שבחרת. חמש טעויות רצופות מפעילות המתנה שהולכת וגדלה.',
     'הקוד לא נשמר ולא נשלח לשום מקום. נשמר רק גיבוב (PBKDF2-SHA256 עם מלח אקראי) בדפדפן שלך.',
+    'אפשר להוסיף פתיחה עם Face ID. הזיהוי מתבצע במערכת של האייפון והפנים לא עוברות לאפליקציה. זו נוחות בלבד: הקוד נשאר תמיד כגיבוי, והנתונים עצמם עדיין לא מוצפנים.',
     { tag: 'h3', text: 'מה היא לא עושה' },
     'זו נעילת ממשק, לא הצפנה. הנתונים עצמם נשמרים בדפדפן ללא הצפנה. מי שיש לו גישה טכנית למכשיר פתוח (כלי פיתוח, גיבוי מלא של המכשיר) יכול לקרוא אותם. וקוד בן 4 ספרות הוא רק 10,000 אפשרויות.',
     'ההגנה האמיתית היא נעילת המסך של האייפון (קוד ארוך או Face ID). נעילת האפליקציה היא שכבה נוספת מפני עיניים סקרניות.',
@@ -145,6 +146,21 @@ export function renderSettings() {
       h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'נעילת קוד'), h('span', { class: 'row__sub' }, pinOn ? 'מופעלת · קוד בן 4 ספרות' : 'כבויה')),
       pinSwitch),
   ];
+  if (pinOn && security.bioAvailable()) {
+    secRows.push(h('div', { class: 'row' },
+      h('span', { class: 'sicon sicon--green' }, icon('face', 18)),
+      h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'פתיחה עם Face ID'), h('span', { class: 'row__sub' }, 'הקוד נשאר כגיבוי')),
+      switchEl({
+        label: 'פתיחה עם Face ID', checked: security.hasBio(),
+        onChange: async (on, input) => {
+          input.disabled = true;
+          if (on) { if (!(await enableBioFlow())) input.checked = false; }
+          else { security.removeBio(); toast('Face ID כובה'); }
+          input.disabled = false;
+          rerender();
+        },
+      })));
+  }
   if (pinOn) {
     secRows.push(
       listRow({ leading: h('span', { class: 'sicon sicon--green' }, icon('pencil', 18)), title: 'שינוי קוד', onClick: async () => { await changePinFlow(); }, chevron: true }),
