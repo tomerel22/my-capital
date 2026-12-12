@@ -1,5 +1,6 @@
 // נקודת הכניסה: אתחול, ניתוב, נעילה אוטומטית ורישום Service Worker.
 
+import { refreshRate } from './rateSync.js';
 import { closeAllOverlays, h, icon, initViewportVars, toast } from './ui.js';
 import * as store from './store.js';
 import * as security from './security.js';
@@ -106,6 +107,7 @@ function onHidden() {
   if (security.hasPin() && !locked) setPrivacyCover(true);
 }
 function onVisible() {
+  refreshRate();
   if (security.hasPin() && !locked && hiddenAt) {
     const away = (Date.now() - hiddenAt) / 1000;
     if (away >= store.getDevice().autoLock) lock();
@@ -164,6 +166,7 @@ function boot() {
   } else {
     render();
   }
+  refreshRate();
   security.detectBio().then((on) => { if (on) scheduleRender(); });
   registerSW();
 }

@@ -31,15 +31,15 @@ export function openRateSheet() {
           h('span', { class: 'field__control' }, input, h('span', { class: 'field__suffix' }, '₪'))),
         err)),
     hint,
-    h('p', { class: 'group-note' }, 'השער מוזן ידנית ומשמש רק להמרת נכסים בדולר לשקלים בסיכומים. הוא לא מתעדכן לבד – אין שום קריאת רשת.'),
+    h('p', { class: 'group-note' }, 'השער משמש להמרת נכסים בדולר לשקלים בסיכומים. שמירה ידנית כאן מכבה את העדכון האוטומטי; אפשר להפעיל אותו שוב בהגדרות.'),
     button({ label: 'שמירה', type: 'submit' }));
   const sheet = openSheet({ title: 'שער דולר–שקל', content: form });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = validateRate(parseNum(input.value));
     if (!v.ok) { err.textContent = v.error; err.parentElement.classList.add('has-error'); return; }
-    store.setRate(v.value);
-    toast('השער עודכן', { kind: 'success' });
+    store.setRateManual(v.value);
+    toast('השער נשמר. העדכון האוטומטי כובה.', { kind: 'success' });
     sheet.close();
   });
   paint();
