@@ -1,8 +1,9 @@
-// ייבוא אחזקות מטקסט מועתק (Live Text מצילום מסך). הניתוח מתבצע במכשיר בלבד.
+// ייבוא אחזקות מצילום מסך (זיהוי תמונה במכשיר) או מטקסט מועתק. הניתוח מתבצע במכשיר בלבד.
 
 import { h, icon, button, segmented, toast } from '../ui.js';
 import * as store from '../store.js';
 import { parseHoldings } from '../importText.js';
+import { recognizeHoldings } from '../ocr.js';
 import { ASSET_TYPES, ASSET_TYPE_KEYS, CURRENCIES } from '../finance.js';
 import { fmtMoney, fmtQty, parseNum } from '../format.js';
 import { selectField } from '../forms.js';
@@ -27,6 +28,12 @@ export function importForm({ onDone, onNeedAccount }) {
     'aria-label': 'טקסט שהועתק מצילום מסך', placeholder: 'הדבק כאן את הטקסט שהעתקת מהצילום…',
   });
 
+  const fileInput = h('input', { class: 'import__file', type: 'file', accept: 'image/*', multiple: true, 'aria-label': 'בחירת צילומי מסך' });
+  fileInput.addEventListener('change', onPick);
+  const progress = h('span', null, 'מכין…');
+  const pickBtn = h('button', { class: 'btn btn--primary', type: 'button', onclick: () => fileInput.click() },
+    icon('import', 18), h('span', null, 'בחירת צילום מסך'));
+
   const accountField = selectField({ name: 'accountId', label: 'חשבון', options: accounts.map((a) => ({ value: a.id, label: a.name })), value: accounts[0].id });
   const typeField = selectField({ name: 'type', label: 'סוג נכס', options: ASSET_TYPE_KEYS.map((k) => ({ value: k, label: ASSET_TYPES[k].label })), value: 'stock' });
   const curSeg = segmented({
@@ -36,18 +43,43 @@ export function importForm({ onDone, onNeedAccount }) {
   });
   const curRow = h('div', { class: 'field field--seg' }, h('div', { class: 'field__row' }, h('span', { class: 'field__label' }, 'מטבע'), h('span', { class: 'field__control' }, curSeg.el)));
 
-  function analyze() {
-    const res = parseHoldings(textarea.value);
-    rows = res.rows.map((r) => ({ ...r, skip: false, investedRaw: '' }));
-    if (res.currency) { currency = res.currency; curSeg.set(currency); }
+  function showRows(parsed, cur, skipped, emptyMsg) {
+    rows = parsed.map((r) => ({
+      ticker: r.ticker, qtyRaw: r.quantity ? String(r.quantity) : '', priceRaw: r.price ? String(r.price) : '', skip: false, investedRaw: '',
+    }));
+    if (cur) { currency = cur; curSeg.set(currency); }
     results.replaceChildren();
-    if (!textarea.value.trim()) { toast('הדבק קודם טקסט'); return; }
     if (!rows.length) {
-      results.append(h('div', { class: 'note note--warn' }, icon('alert', 20), h('div', { class: 'note__body' },
-        'לא זוהו אחזקות. ודא שהעתקת את כל הרשימה (סימול, כמות יחידות ומחיר) ושהטקסט הודבק במלואו.')));
+      results.append(h('div', { class: 'note note--warn' }, icon('alert', 20), h('div', { class: 'note__body' }, emptyMsg)));
       return;
     }
-    paintAll(res.skipped);
+    paintAll(skipped);
+  }
+
+  function analyze() {
+    if (!textarea.value.trim()) { results.replaceChildren(); toast('הדבק קודם טקסט'); return; }
+    const res = parseHoldings(textarea.value);
+    showRows(res.rows, res.currency, res.skipped,
+      'לא זוהו אחזקות. ודא שהעתקת את כל הרשימה (סימול, כמות יחידות ומחיר) ושהטקסט הודבק במלואו.');
+  }
+
+  let busy = false;
+  async function onPick() {
+    const files = [...fileInput.files];
+    fileInput.value = '';
+    if (!files.length || busy) return;
+    busy = true;
+    pickBtn.disabled = true;
+    results.replaceChildren(h('div', { class: 'import__busy', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), progress));
+    try {
+      const res = await recognizeHoldings(files, (m) => { progress.textContent = m; });
+      showRows(res.rows, res.currency, 0,
+        'לא הצלחתי לזהות אחזקות בתמונה. נסה צילום מסך ברור וחתוך יותר שמראה את הסימול, הכמות והמחיר של כל נייר, או הדבק טקסט למטה.');
+      if (rows.length) toast('בדוק את הנתונים לפני הייבוא', { kind: 'success' });
+    } catch (err) {
+      results.replaceChildren(h('div', { class: 'note note--warn' }, icon('alert', 20), h('div', { class: 'note__body' },
+        err?.message || 'הזיהוי נכשל. אפשר להדביק טקסט במקום.')));
+    } finally { busy = false; pickBtn.disabled = false; }
   }
 
   const submit = button({ label: 'ייבוא', type: 'submit' });
@@ -70,27 +102,48 @@ export function importForm({ onDone, onNeedAccount }) {
     accountField.input.onchange = paintRows;
   }
 
+  const rowValue = (r) => {
+    const q = parseNum(r.qtyRaw), p = parseNum(r.priceRaw);
+    return q > 0 && p > 0 ? Math.round(q * p * 100) / 100 : null;
+  };
+
+  function field(label, cls, value, mode, onInput) {
+    const i = h('input', { class: `import__in ${cls}`, type: 'text', inputmode: mode, dir: 'ltr', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': label });
+    i.value = value;
+    i.addEventListener('input', () => onInput(i.value));
+    return h('label', { class: 'import__cell' }, h('span', { class: 'import__lab' }, label), i);
+  }
+
   function paintRows() {
     const list = results.querySelector('.import__list');
     if (!list) return;
     list.replaceChildren(...rows.map((r, i) => {
-      const ex = existingFor(r.ticker);
+      const ex = existingFor(r.ticker.trim().toUpperCase());
       const inv = h('input', {
         class: 'import__inv', type: 'text', inputmode: 'decimal', dir: 'ltr', placeholder: ex ? `עלות (קיים ${fmtMoney(ex.invested, currency)})` : 'עלות כוללת (אופציונלי)',
         autocomplete: 'off', 'aria-label': `עלות כוללת עבור ${r.ticker}`,
       });
       inv.value = r.investedRaw;
       inv.addEventListener('input', () => { r.investedRaw = inv.value; });
+      const valueEl = h('span', { class: 'import__value' }, fmtMoney(rowValue(r), currency, { d: 2 }));
+      const badge = h('span', { class: `badge ${ex ? 'badge--upd' : 'badge--new'}` }, ex ? 'עדכון' : 'חדש');
+      const upd = () => {
+        valueEl.textContent = rowValue(r) == null ? '—' : fmtMoney(rowValue(r), currency, { d: 2 });
+        const e2 = existingFor(r.ticker.trim().toUpperCase());
+        badge.className = `badge ${e2 ? 'badge--upd' : 'badge--new'}`;
+        badge.textContent = e2 ? 'עדכון' : 'חדש';
+      };
       return h('div', { class: `import__row${r.skip ? ' is-skipped' : ''}` },
         h('div', { class: 'import__top' },
-          h('span', { class: 'import__ticker' }, r.ticker),
-          h('span', { class: `badge ${ex ? 'badge--upd' : 'badge--new'}` }, ex ? 'עדכון' : 'חדש'),
-          h('span', { class: 'import__value' }, fmtMoney(r.value, currency, { d: 2 })),
+          badge, valueEl,
           h('button', {
             class: 'import__skip', type: 'button', 'aria-label': r.skip ? `החזר את ${r.ticker}` : `הסר את ${r.ticker}`,
             onclick: () => { r.skip = !r.skip; paintRows(); updateSubmit(); },
           }, icon(r.skip ? 'undo' : 'close', 18))),
-        h('div', { class: 'import__sub' }, `${fmtQty(r.quantity)} יח׳ × ${fmtMoney(r.price, currency, { d: 2 })}`),
+        r.skip ? h('div', { class: 'import__sub' }, r.ticker) : h('div', { class: 'import__grid' },
+          field('סימול', 'import__in--t', r.ticker, 'text', (v) => { r.ticker = v; upd(); }),
+          field('יחידות', '', r.qtyRaw, 'decimal', (v) => { r.qtyRaw = v; upd(); }),
+          field('מחיר', '', r.priceRaw, 'decimal', (v) => { r.priceRaw = v; upd(); })),
         r.skip ? null : inv);
     }));
     updateSubmit();
@@ -105,20 +158,23 @@ export function importForm({ onDone, onNeedAccount }) {
 
   const form = h('form', { class: 'form', novalidate: true },
     h('div', { class: 'note' }, icon('info', 20), h('div', { class: 'note__body' },
-      h('strong', null, 'איך מייבאים מצילום מסך? '),
-      'פתח את הצילום באפליקציית "תמונות", לחץ והחזק על הטקסט עד שהוא מסומן, בחר "בחר הכול" ואז "העתק". חזור לכאן והדבק. הניתוח מתבצע במכשיר בלבד, ושום דבר לא נשלח החוצה.')),
-    h('h3', { class: 'form__heading' }, 'טקסט מהצילום'),
-    textarea,
-    h('div', { class: 'import__actions' },
-      h('button', {
-        class: 'btn btn--secondary', type: 'button',
-        onclick: async () => {
-          try { textarea.value = await navigator.clipboard.readText(); analyze(); }
-          catch { toast('אין גישה ללוח. הדבק ידנית בתיבה.'); textarea.focus(); }
-        },
-      }, icon('import', 18), h('span', null, 'הדבק מהלוח')),
-      h('button', { class: 'btn btn--primary', type: 'button', onclick: analyze }, h('span', null, 'ניתוח'))),
-    results);
+      h('strong', null, 'ייבוא מצילום מסך. '),
+      'בחר צילום (או כמה) של רשימת האחזקות מהאפליקציה של הברוקר. הזיהוי מתבצע במכשיר בלבד, ושום תמונה לא נשלחת החוצה. בפעם הראשונה ייטענו קבצי הזיהוי מהאתר עצמו (כ־11MB).')),
+    h('div', { class: 'import__actions import__actions--solo' }, pickBtn, fileInput),
+    results,
+    h('details', { class: 'import__alt' },
+      h('summary', null, 'או הדבקת טקסט במקום תמונה'),
+      h('p', { class: 'group-note' }, 'בתמונות: לחץ והחזק על הטקסט, בחר "בחר הכול" ואז "העתק", וחזור להדביק כאן.'),
+      textarea,
+      h('div', { class: 'import__actions' },
+        h('button', {
+          class: 'btn btn--secondary', type: 'button',
+          onclick: async () => {
+            try { textarea.value = await navigator.clipboard.readText(); analyze(); }
+            catch { toast('אין גישה ללוח. הדבק ידנית בתיבה.'); textarea.focus(); }
+          },
+        }, icon('import', 18), h('span', null, 'הדבק מהלוח')),
+        h('button', { class: 'btn btn--secondary', type: 'button', onclick: analyze }, h('span', null, 'ניתוח')))));
   textarea.addEventListener('paste', () => setTimeout(analyze, 50));
 
   form.addEventListener('submit', (e) => {
@@ -127,10 +183,12 @@ export function importForm({ onDone, onNeedAccount }) {
     if (!chosen.length) return;
     const bad = chosen.find((r) => r.investedRaw.trim() && !(parseNum(r.investedRaw) >= 0));
     if (bad) { toast(`עלות לא תקינה ב־${bad.ticker}`, { kind: 'error' }); return; }
+    const inc = chosen.find((r) => !r.ticker.trim() || rowValue(r) == null);
+    if (inc) { toast(`חסר סימול, כמות או מחיר תקינים${inc.ticker.trim() ? ` ב־${inc.ticker.trim()}` : ''}`, { kind: 'error' }); return; }
     const res = store.importHoldings({
       accountId: accountField.get(), currency, type: typeField.get(),
       rows: chosen.map((r) => ({
-        ticker: r.ticker, quantity: r.quantity, value: r.value,
+        ticker: r.ticker.trim().toUpperCase(), quantity: parseNum(r.qtyRaw), value: rowValue(r),
         invested: r.investedRaw.trim() ? parseNum(r.investedRaw) : null,
       })),
     });

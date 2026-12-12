@@ -9,7 +9,7 @@ import { openAccountSheet, openRateSheet } from '../sheets.js';
 import { changePinFlow, disablePinFlow, enableBioFlow, enablePinFlow } from './lock.js';
 import { navigate, rerender } from '../router.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 const AUTO_LOCK = [
   { value: 0, label: 'מיד' },
