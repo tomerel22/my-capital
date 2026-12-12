@@ -508,6 +508,21 @@ ul { list-style: none; }
 .import__skip { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); background: var(--fill); }
 .badge--new { background: var(--pos-bg); color: var(--pos); }
 .badge--upd { background: var(--zero-bg); color: var(--text-2); }
+.import__file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
+.import__actions--solo { margin-top: 16px; }
+.import__actions--solo .btn { min-height: 52px; font-size: 17px; }
+.import__busy { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 16px; border-radius: var(--radius); background: var(--surface); color: var(--text-2); font-size: 15px; }
+.spinner { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 2.5px solid var(--fill); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.import__grid { display: grid; grid-template-columns: 0.9fr 0.8fr 1.1fr; gap: 8px; margin-top: 10px; }
+.import__cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.import__lab { font-size: 11.5px; color: var(--text-2); }
+.import__in { display: block; width: 100%; min-width: 0; padding: 9px 10px; border: 0; border-radius: 10px; background: var(--fill); color: var(--text); font-size: 16px; text-align: left; outline: none; -webkit-appearance: none; appearance: none; }
+.import__in--t { text-transform: uppercase; font-weight: 600; }
+.import__in:focus, .import__inv:focus { box-shadow: 0 0 0 2px var(--accent); }
+.import__alt { margin-top: 28px; }
+.import__alt summary { cursor: pointer; padding: 8px 0; color: var(--accent); font-size: 15px; font-weight: 500; }
+.import__alt .import__text { margin-top: 8px; }
 .import__results { display: flex; flex-direction: column; }
 .import__results > .btn { margin-top: 16px; }
 
@@ -605,6 +620,8 @@ body.is-covered::after { content: ""; position: fixed; inset: 0; z-index: 90; ba
 .lock__title { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
 .lock__sub { font-size: 15px; color: var(--text-2); margin-top: 6px; min-height: 22px; text-align: center; }
 .lock.is-throttled .pin__pad { opacity: 0.35; pointer-events: none; }
+.lock__bio { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 18px; border-radius: 99px; background: var(--surface); color: var(--accent); font-size: 16px; font-weight: 500; }
+.lock__bio:active { background: var(--fill); }
 .lock__forgot { margin-top: 18px; padding: 8px 12px; font-size: 14px; color: var(--text-2); }
 
 .pin { display: flex; flex-direction: column; align-items: center; width: 100%; --key: min(74px, 10.6vh); }

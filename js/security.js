@@ -39,6 +39,64 @@ export async function setPin(pin) {
 
 export function removePin() {
   localStorage.removeItem(KEY);
+  removeBio();
+}
+
+// ───────── זיהוי פנים (Face ID) דרך WebAuthn ─────────
+// המערכת מבצעת את הזיהוי; האפליקציה רק מקבלת "אושר" או "נדחה". אין שרת: אין אימות חתימה מרוחק,
+// ולכן זו נוחות על גבי הקוד ולא הגנה חזקה יותר ממנו. הקוד נשאר תמיד כגיבוי.
+const BIO_KEY = 'mycapital.bio.v1';
+let bioSupported = false;
+
+export async function detectBio() {
+  try {
+    bioSupported = !!(window.PublicKeyCredential && window.isSecureContext
+      && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  } catch { bioSupported = false; }
+  return bioSupported;
+}
+export const bioAvailable = () => bioSupported;
+export const hasBio = () => { try { return !!JSON.parse(localStorage.getItem(BIO_KEY))?.id; } catch { return false; } };
+export function removeBio() { localStorage.removeItem(BIO_KEY); }
+
+const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+
+/** רישום פנים. מחזיר true/false; זורק רק על תקלה לא צפויה */
+export async function enableBio() {
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      challenge: rand(32),
+      rp: { name: 'ההון שלי' },
+      user: { id: rand(16), name: 'my-capital', displayName: 'ההון שלי' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+      attestation: 'none',
+      timeout: 60000,
+    } });
+    if (!cred) return false;
+    localStorage.setItem(BIO_KEY, JSON.stringify({ id: b64(cred.rawId) }));
+    return true;
+  } catch (e) {
+    if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return false;
+    throw e;
+  }
+}
+
+/** בקשת זיהוי. מחזיר 'ok' | 'cancel' | 'error' */
+export async function verifyBio() {
+  const rec = (() => { try { return JSON.parse(localStorage.getItem(BIO_KEY)); } catch { return null; } })();
+  if (!rec?.id) return 'error';
+  try {
+    const res = await navigator.credentials.get({ publicKey: {
+      challenge: rand(32),
+      allowCredentials: [{ type: 'public-key', id: unb64(rec.id), transports: ['internal'] }],
+      userVerification: 'required',
+      timeout: 60000,
+    } });
+    return res ? 'ok' : 'cancel';
+  } catch (e) {
+    return e?.name === 'NotAllowedError' || e?.name === 'AbortError' ? 'cancel' : 'error';
+  }
 }
 
 /** מחזיר זמן המתנה שנותר (ms) אם הנעילה חסומה זמנית */

@@ -107,11 +107,21 @@ export function showLock({ onUnlock }) {
     lockTimer = setInterval(tick, 500);
   }
 
+  async function tryBio(silent) {
+    const r = await security.verifyBio();
+    if (r === 'ok') { hide(); onUnlock(); }
+    else if (r === 'error' && !silent) status.textContent = 'זיהוי הפנים לא זמין. הקלד קוד.';
+  }
+  const bioBtn = security.hasBio()
+    ? h('button', { class: 'lock__bio', type: 'button', onclick: () => tryBio(false) }, icon('face', 22), h('span', null, 'פתיחה עם Face ID'))
+    : null;
+
   root.replaceChildren(h('div', { class: 'lock__inner' },
     h('div', { class: 'lock__mark', 'aria-hidden': 'true' }, icon('lock', 28)),
     h('h1', { class: 'lock__title' }, 'ההון שלי'),
     status,
     pad.el,
+    bioBtn,
     h('button', {
       class: 'link lock__forgot', type: 'button',
       onclick: async () => {
@@ -128,6 +138,7 @@ export function showLock({ onUnlock }) {
       },
     }, 'שכחתי את הקוד')));
   if (security.lockoutRemaining() > 0) startCountdown();
+  if (bioBtn) tryBio(true); // ב-iOS ייתכן שידרוש לחיצה; אז הכפתור זמין
 }
 
 /** כיסוי פרטיות קצר כשהאפליקציה עוברת לרקע (תמונת מחליף האפליקציות) */
@@ -216,6 +227,17 @@ export async function changePinFlow() {
   await security.setPin(pin);
   toast('הקוד שונה', { kind: 'success' });
   return true;
+}
+
+export async function enableBioFlow() {
+  try {
+    const ok = await security.enableBio();
+    toast(ok ? 'Face ID הופעל' : 'ההפעלה בוטלה', { kind: ok ? 'success' : 'info' });
+    return ok;
+  } catch {
+    toast('לא ניתן להפעיל Face ID במכשיר או בדפדפן הזה', { kind: 'error' });
+    return false;
+  }
 }
 
 export async function disablePinFlow() {
