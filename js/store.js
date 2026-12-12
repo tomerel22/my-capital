@@ -170,7 +170,7 @@ export function importHoldings({ accountId, currency, type, rows }) {
       next.push({ existing, patch: v.value });
     } else {
       const v = validateAssetInput({
-        accountId, type, name: r.ticker, ticker: r.ticker, currency,
+        accountId, type, name: r.name || r.ticker, ticker: r.ticker, currency,
         quantity: r.quantity, value: r.value, invested: invested ?? r.value,
       }, data.accounts);
       if (!v.ok) return { ok: false, error: `${r.ticker}: ${Object.values(v.errors)[0]}` };
