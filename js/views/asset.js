@@ -3,7 +3,7 @@ import * as store from '../store.js';
 import { ASSET_TYPES, TX_TYPES, assetMetrics, portfolioTotals, realizedFor, txTypesFor } from '../finance.js';
 import { fmtDate, fmtMoney, fmtPct, fmtQty, fmtWhen, daysSince } from '../format.js';
 import { avatar, group, listRow, pnlClass, screen, section } from '../components.js';
-import { openEditAssetSheet, openNewTxSheet, openTxDetailSheet } from '../sheets.js';
+import { openEditAssetSheet, openMonthlySheet, openNewTxSheet, openTxDetailSheet } from '../sheets.js';
 import { confirmDeleteAsset } from '../forms.js';
 import { navigate } from '../router.js';
 
@@ -20,7 +20,8 @@ export function renderAsset(id) {
   const total = portfolioTotals(store.getData().assets, rate).value;
   const txs = store.txOf(a.id);
   const realized = realizedFor(a.id, store.getData().transactions);
-  const stale = daysSince(a.updatedAt);
+  const isFund = a.type === 'hishtalmut' || a.type === 'pension';
+  const stale = daysSince(isFund ? (a.balanceAt ?? a.updatedAt) : a.updatedAt);
 
   const hero = h('section', { class: 'ahero' },
     h('div', { class: 'ahero__id' },
@@ -51,7 +52,26 @@ export function renderAsset(id) {
   }
   if (realized !== 0) rows.push(stat('רווח ממומש (מצטבר)', fmtMoney(realized, cur, { d: 2, sign: true })));
   rows.push(stat('משקל בתיק', total > 0 ? fmtPct(m.valueIls / total, { sign: false }) : '—'));
-  rows.push(stat('שווי עודכן', fmtWhen(a.updatedAt)));
+  if (!ASSET_TYPES[a.type].qty) {
+    // כמה הנכס השתנה בעדכון היתרה האחרון: הפקדות כבר נוספו ליתרה, ולכן ההפרש הוא תשואה בפועל
+    const lastVal = txs.find((t) => t.type === 'valuation');
+    if (lastVal && lastVal.before.value > 0) {
+      const gain = lastVal.after.value - lastVal.before.value;
+      rows.push(listRow({
+        title: 'שינוי בעדכון האחרון', subtitle: `${fmtDate(lastVal.date)} · לא כולל הפקדות`,
+        trailing: `${fmtMoney(gain, cur, { d: 0, sign: true })} (${fmtPct(gain / lastVal.before.value)})`, trailingClass: pnlClass(gain),
+      }));
+    }
+    if (a.type !== 'cash') {
+      rows.push(listRow({
+        title: 'הפקדה חודשית',
+        subtitle: a.monthly ? 'נרשמת אוטומטית' : 'לא מוגדרת',
+        trailing: a.monthly ? `${fmtMoney(a.monthly.amount, cur, { d: 0 })} · ב־${a.monthly.day} בחודש` : 'הגדרה',
+        onClick: () => openMonthlySheet(a.id), chevron: true,
+      }));
+    }
+  }
+  rows.push(stat(isFund ? 'יתרה עודכנה' : 'שווי עודכן', fmtWhen(isFund ? (a.balanceAt ?? a.updatedAt) : a.updatedAt)));
   const statsGroup = group(...rows);
   // צבע לשורת הרווח
   const pnlRow = statsGroup.children[1]?.querySelector('.row__value');
@@ -59,7 +79,7 @@ export function renderAsset(id) {
 
   const children = [hero, actions];
   if (stale >= 30) {
-    children.push(h('div', { class: 'stale' }, icon('clock', 18), h('span', null, `השווי לא עודכן ${stale} ימים. כדאי לעדכן שווי כדי שהנתונים יישארו מדויקים.`)));
+    children.push(h('div', { class: 'stale' }, icon('clock', 18), h('span', null, isFund ? `היתרה לא עודכנה ${stale} ימים. עדכון יתרה מהדוח האחרון יראה לך כמה הקרן הרוויחה.` : `השווי לא עודכן ${stale} ימים. כדאי לעדכן שווי כדי שהנתונים יישארו מדויקים.`)));
   }
   children.push(section('נתונים', statsGroup));
 

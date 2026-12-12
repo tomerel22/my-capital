@@ -108,6 +108,7 @@ function onHidden() {
   if (security.hasPin() && !locked) setPrivacyCover(true);
 }
 function onVisible() {
+  store.applyMonthlyDeposits();
   refreshRate();
   refreshQuotes();
   if (security.hasPin() && !locked && hiddenAt) {
@@ -146,6 +147,7 @@ function registerSW() {
 function boot() {
   initViewportVars();
   const info = store.init();
+  store.applyMonthlyDeposits();
   setRenderer(scheduleRender);
   store.subscribe(scheduleRender);
   window.addEventListener('hashchange', scheduleRender);

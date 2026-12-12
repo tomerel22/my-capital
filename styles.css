@@ -668,3 +668,4 @@ body.is-covered::after { content: ""; position: fixed; inset: 0; z-index: 90; ba
 .import__add { margin-top: 12px; width: 100%; min-height: 46px; }
 .import__cur { min-width: 32px; height: 28px; padding: 0 8px; border-radius: 8px; background: var(--fill); color: var(--text); font-size: 15px; font-weight: 600; }
 .import__name { margin-top: 8px; }
+.tiles--quick { grid-template-columns: repeat(2, 1fr); margin-bottom: 16px; }

@@ -399,7 +399,14 @@ export function txForm({ assetId, presetAssetId, initialType, onSaved, onNeedAss
       showErrors({ ...fields, date: dateF }, errors);
       return;
     }
-    toast(`${TX_TYPES[type].label} נשמרה`, { kind: 'success' });
+    // בעדכון שווי: מראים כמה הנכס השתנה מאז העדכון הקודם (הפקדות כבר נספרו ביתרה, ולכן זו התשואה בפועל)
+    let msg = `${TX_TYPES[type].label} נשמרה`;
+    if (type === 'valuation' && res.tx.before.value > 0) {
+      const asset = store.getAsset(currentAssetId);
+      const gain = res.tx.after.value - res.tx.before.value;
+      msg = `היתרה עודכנה: ${gain >= 0 ? 'עלייה' : 'ירידה'} של ${fmtMoney(Math.abs(gain), asset.currency, { d: asset.currency === 'USD' ? 2 : 0 })} (${fmtPct(gain / res.tx.before.value)}) מאז העדכון הקודם`;
+    }
+    toast(msg, { kind: 'success', duration: 5000 });
     onSaved?.(res.tx);
   });
 
