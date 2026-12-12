@@ -7,7 +7,7 @@ import { recognizeHoldings } from '../ocr.js';
 import { ASSET_TYPES, ASSET_TYPE_KEYS, CURRENCIES } from '../finance.js';
 import { fmtMoney, fmtQty, parseNum } from '../format.js';
 import { selectField } from '../forms.js';
-import { lookupQuote, isIsraeli } from '../quoteSync.js';
+import { lookupQuote } from '../quoteSync.js';
 
 export function importForm({ onDone, onNeedAccount }) {
   const accounts = store.getData().accounts;
@@ -111,10 +111,10 @@ export function importForm({ onDone, onNeedAccount }) {
   /** משלים מחיר אוטומטית לשורה בלי מחיר (אם יש מפתח והנייר אמריקאי) */
   async function autofill(r) {
     const t = r.ticker.trim().toUpperCase();
-    if (!t || r.priceRaw.trim() || isIsraeli(t) || r.fetching) return;
+    if (!t || r.priceRaw.trim() || r.fetching) return;
     r.fetching = true;
     r.priceEl?.setAttribute('placeholder', 'מביא…');
-    const q = await lookupQuote(t, { withName: false });
+    const q = await lookupQuote(t, { withName: false, currency });
     r.fetching = false;
     r.priceEl?.setAttribute('placeholder', q.price ? '' : 'הזן מחיר');
     if (q.price && !r.priceRaw.trim() && r.ticker.trim().toUpperCase() === t) {

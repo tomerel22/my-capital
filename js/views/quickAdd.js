@@ -46,7 +46,8 @@ export function quickAssetForm({ presetAccountId, onSaved, onNeedAccount, onFull
 
   function hint() {
     const t = ticker.input.value.trim();
-    if (isIsraeli(t)) status.textContent = 'לניירות ישראליים אין מחיר אוטומטי בשירות החינמי. הזן מחיר ליחידה בשקלים (לא באגורות).';
+    const il = isIsraeli(t) || currency === 'ILS';
+    if (il) status.textContent = store.getDevice().taseUrl ? 'המחיר יושלם אוטומטית משרת ת״א שלך. אפשר להזין מחיר ידנית (בשקלים, לא באגורות).' : 'לנייר ישראלי אין מחיר אוטומטי עד שמגדירים שרת ת״א (הגדרות ← מחירי מניות). בינתיים הזן מחיר ליחידה בשקלים (לא באגורות).';
     else if (!hasKey()) status.textContent = 'כדי שהמחיר יושלם לבד, הגדר מפתח חינמי בהגדרות ← מחירי מניות אוטומטיים. בינתיים אפשר להזין מחיר ידנית.';
     else status.textContent = 'המחיר והשם יושלמו אוטומטית. אפשר להזין מחיר ידנית אם תרצה.';
   }
@@ -84,17 +85,17 @@ export function quickAssetForm({ presetAccountId, onSaved, onNeedAccount, onFull
     let name = null;
     if (!(unit > 0)) {
       setBusy(true, 'מביא מחיר…');
-      const r = await lookupQuote(sym);
+      const r = await lookupQuote(sym, { currency });
       setBusy(false);
       if (r.price) { unit = r.price; name = r.name; }
       else {
         price.err.textContent = {
-          israeli: 'נייר ישראלי: הזן מחיר ליחידה',
+          israeli: 'נייר ישראלי: הזן מחיר ליחידה, או הגדר שרת ת״א בהגדרות',
           nokey: 'אין מפתח מחירים: הזן מחיר ליחידה או הגדר מפתח',
-          unknown: 'הסימול לא נמצא. בדוק אותו, או הזן מחיר ידנית',
+          unknown: 'הסימול לא נמצא. בדוק אותו (לנייר ישראלי: מספר נייר או סימול), או הזן מחיר ידנית',
           auth: 'המפתח נדחה. הגדר אותו מחדש או הזן מחיר ידנית',
           limit: 'חרגת ממגבלת הבקשות. נסה בעוד דקה או הזן מחיר',
-          net: 'אין חיבור. הזן מחיר ידנית',
+          net: 'אין חיבור או שהשרת לא ענה. הזן מחיר ידנית',
         }[r.reason] ?? 'הזן מחיר ליחידה';
         price.input.focus();
         return;

@@ -9,7 +9,7 @@ const DATA_KEY = 'mycapital.data.v1';
 const DEVICE_KEY = 'mycapital.device.v1';
 
 let data = emptyData();
-let device = { onboarded: false, lastBackupAt: null, autoLock: 60, autoRate: true, rateAt: null, quoteKey: '', quotesAt: null };
+let device = { onboarded: false, lastBackupAt: null, autoLock: 60, autoRate: true, rateAt: null, quoteKey: '', quotesAt: null, taseUrl: '' };
 const listeners = new Set();
 let lastError = null;
 
@@ -254,25 +254,48 @@ export function setQuoteKey(key) {
   emit();
 }
 
-/** מעדכן שווי לנכסי מניות/ETF בדולר לפי מחירים: prices = { TICKER: price }. שורה אחת לכל נכס, בלי פעולה בהיסטוריה */
+/** כתובת שרת מחירי ת"א (Cloudflare Worker של המשתמש). נשמרת במכשיר בלבד. */
+export function setTaseUrl(raw) {
+  const v = String(raw ?? '').trim();
+  if (!v) { device.taseUrl = ''; persistDevice(); emit(); return { ok: true }; }
+  let u;
+  try { u = new URL(v); } catch { return { ok: false, error: 'כתובת לא תקינה' }; }
+  if (u.protocol !== 'https:' || !u.hostname.endsWith('.workers.dev')) return { ok: false, error: 'הכתובת צריכה להיות מהצורה https://….workers.dev' };
+  device.taseUrl = `${u.origin}${u.pathname === '/' ? '' : u.pathname}`;
+  persistDevice();
+  emit();
+  return { ok: true };
+}
+
+/**
+ * מפתח תמחור של נכס, או null אם אי אפשר לתמחר אוטומטית:
+ * מניה/ETF בדולר -> הסימול (Finnhub); נייר ישראלי בשקל (מספר נייר או סימול) -> "<סימול>.TA" (רק אם הוגדר שרת ת"א)
+ */
+export function quoteKeyOf(a) {
+  if (a.type !== 'stock' || !a.ticker || !(a.quantity > 0)) return null;
+  const t = a.ticker.toUpperCase();
+  if (a.currency === 'USD' && /^[A-Z][A-Z0-9.\-]{0,9}$/.test(t) && !t.endsWith('.TA')) return t;
+  if (a.currency === 'ILS' && device.taseUrl && /^[A-Z0-9.\-]{1,15}$/.test(t)) return t.endsWith('.TA') ? t : `${t}.TA`;
+  return null;
+}
+export const quotable = (a) => quoteKeyOf(a) !== null;
+
+/** מעדכן שווי נכסים מתומחרים: prices = { מפתח_תמחור: מחיר }. שורה אחת לכל נכס, בלי פעולה בהיסטוריה */
 export function applyQuotes(prices) {
   const now = Date.now();
   let updated = 0;
-  const targets = data.assets.filter((a) => quotable(a) && prices[a.ticker.toUpperCase()] > 0);
+  const targets = data.assets.filter((a) => prices[quoteKeyOf(a)] > 0);
   device.quotesAt = now;
   persistDevice();
   if (!targets.length) { emit(); return 0; }
   mutate(() => {
     for (const a of targets) {
-      const value = Math.round(a.quantity * prices[a.ticker.toUpperCase()] * 100) / 100;
+      const value = Math.round(a.quantity * prices[quoteKeyOf(a)] * 100) / 100;
       if (value !== a.value) { a.value = value; a.updatedAt = now; updated++; }
     }
   });
   return updated;
 }
-
-/** נכס שאפשר לתמחר אוטומטית: מניה/ETF בדולר עם סימול וכמות */
-export const quotable = (a) => a.type === 'stock' && a.currency === 'USD' && !!a.ticker && a.quantity > 0 && /^[A-Za-z][A-Za-z0-9.\-]{0,9}$/.test(a.ticker);
 
 export function setAutoLock(seconds) {
   device.autoLock = seconds;

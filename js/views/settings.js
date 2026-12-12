@@ -11,7 +11,7 @@ import { openQuotesSheet } from './quotes.js';
 import { changePinFlow, disablePinFlow, enableBioFlow, enablePinFlow } from './lock.js';
 import { navigate, rerender } from '../router.js';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 
 const AUTO_LOCK = [
   { value: 0, label: 'מיד' },
@@ -152,8 +152,8 @@ export function renderSettings() {
     listRow({
       leading: h('span', { class: 'sicon sicon--blue' }, icon('trend', 18)),
       title: 'מחירי מניות אוטומטיים',
-      subtitle: dev.quoteKey ? (dev.quotesAt ? `עודכן ${fmtAgo(dev.quotesAt)}` : 'פעיל · מתעדכן בפתיחה') : 'דורש מפתח חינמי',
-      trailing: dev.quoteKey ? 'פעיל' : 'הגדרה', onClick: openQuotesSheet, chevron: true,
+      subtitle: (dev.quoteKey || dev.taseUrl) ? (dev.quotesAt ? `עודכן ${fmtAgo(dev.quotesAt)}` : 'פעיל · מתעדכן בפתיחה') : 'דורש מפתח חינמי',
+      trailing: (dev.quoteKey || dev.taseUrl) ? 'פעיל' : 'הגדרה', onClick: openQuotesSheet, chevron: true,
     }))));
   children.push(h('p', { class: 'foot' }, 'העדכון פונה לשירות שערים ציבורי בלבד ומבקש את שער הדולר. שום סימול, כמות או נתון אישי לא נשלחים. מחירי מניות (אם הופעלו) שולחים רק סימולים.'));
 
