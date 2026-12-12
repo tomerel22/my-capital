@@ -21,7 +21,7 @@ export function analyze(assets, rate) {
     funds: sum((r) => r.cat === 'funds'),
     gold: sum((r) => r.cat === 'gold'),
     bonds: sum((r) => r.cat === 'bonds'),
-    cash: sum((r) => r.cat === 'cash'),
+    cash: sum((r) => r.cat === 'cash' || r.cat === 'moneymarket'),
     growth: sum((r) => r.cat === 'growth' || r.info?.name?.includes('טכנולוגיה')),
     us: sum((r) => r.region === 'us'),
     il: sum((r) => r.region === 'il'),
@@ -35,7 +35,7 @@ export function buildInsights(assets, rate) {
   const out = [];
   const add = (tone, title, text) => out.push({ tone, title, text });
   // ריכוז נבדק על נכסי השקעה בלבד: קרן פנסיה או מזומן הם מכשיר חיסכון, לא הימור על נייר אחד
-  const liquid = s.rows.filter((r) => r.cat !== 'cash' && r.cat !== 'funds');
+  const liquid = s.rows.filter((r) => r.cat !== 'cash' && r.cat !== 'funds' && r.cat !== 'moneymarket');
   const sorted = [...liquid].sort((x, y) => y.m.valueIls - x.m.valueIls);
   const top = sorted[0];
 
@@ -81,7 +81,7 @@ export function buildInsights(assets, rate) {
   // אג"ח ומזומן
   const stocksShare = sum2(s, (r) => ['broad', 'growth', 'global', 'intl', 'em', 'small', 'sector', 'single', 'israel', 'dividend', 'reit'].includes(r.cat));
   if (s.bonds === 0 && stocksShare > 0.7 && s.funds < 0.3) add('info', 'אין אג״ח בתיק', 'התיק כמעט כולו מניות ולכן תנודתי. אג״ח או מזומן מרככים ירידות, ובעיקר קובעים כמה ירידה תוכל להכיל בראש שקט.');
-  if (s.cash > 0.3) add('info', `${pct(s.cash)} מהתיק במזומן`, 'מזומן נותן גמישות, אבל נשחק באינפלציה לאורך זמן.');
+  if (s.cash > 0.3) add('info', `${pct(s.cash)} מהתיק במזומן וקרנות כספיות`, 'נותנים גמישות ויציבות, אבל התשואה צמודה לריבית ונשחקת מול אינפלציה לאורך זמן.');
   if (s.gold > 0.05) add('info', `זהב וסחורות: ${pct(s.gold)}`, 'זהב נחשב גידור בתקופות משבר, אך אינו מייצר דיבידנד או ריבית ומחירו יכול להיות תנודתי.');
 
   // ביצועים
@@ -94,7 +94,10 @@ export function buildInsights(assets, rate) {
   }
 
   const unclassified = s.rows.filter((r) => !isClassified(r.a));
-  if (unclassified.length) add('info', `${unclassified.length} ניירות לא סווגו`, `${unclassified.slice(0, 5).map((r) => r.a.ticker || r.a.name).join(', ')}. הם נספרים לפי מטבע בלבד ולכן הפילוחים עליהם מקורבים.`);
+  if (unclassified.length) {
+    add('info', `${unclassified.length} ניירות לא סווגו`, `${unclassified.slice(0, 5).map((r) => r.a.name || r.a.ticker).join(', ')}. מספר נייר ישראלי לא אומר אם זו כספית, אג״ח או מניות, ולכן הם נספרים כ״לא מסווג״ והפילוחים עליהם מקורבים. סיווג ידני לוקח שנייה.`);
+    out[out.length - 1].action = 'classify';
+  }
 
   if (!out.some((i) => i.tone === 'warn') && out.length < 4) add('good', 'לא זוהו נקודות חולשה בולטות', 'ההרכב נראה מאוזן לפי הכללים הכלליים. זו בדיקה אוטומטית ולא תחליף למחשבה על המטרות שלך.');
 

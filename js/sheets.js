@@ -6,6 +6,7 @@ import { accountForm, assetForm, txForm, confirmDeleteAccount, confirmDeleteAsse
 import { ASSET_TYPES, TX_TYPES, undoStatus, validateRate } from './finance.js';
 import { fmtDate, fmtMoney, fmtQty, parseNum } from './format.js';
 import { pnlClass } from './components.js';
+import { CATEGORIES, MANUAL_CATEGORIES, resolve } from './classify.js';
 
 export function openRateSheet() {
   const rate = store.getRate();
@@ -46,6 +47,29 @@ export function openRateSheet() {
 }
 
 /** הפקדה חודשית אוטומטית לקרן/פנסיה */
+/** סיווג ידני של ניירות. ids: רשימת נכסים; כל שורה בורר משלה ונשמרת מיד */
+export function openClassifySheet(ids, { title = 'סיווג ניירות' } = {}) {
+  const assets = ids.map((id) => store.getAsset(id)).filter(Boolean);
+  if (!assets.length) return;
+  const rows = assets.map((a) => {
+    const sel = h('select', { class: 'field__input field__select classify__sel', 'aria-label': `סיווג ${a.name}`, dataset: { id: a.id } },
+      h('option', { value: '' }, `אוטומטי (${CATEGORIES[resolve({ ...a, cls: '' }).cat]})`),
+      MANUAL_CATEGORIES.map((k) => h('option', { value: k }, CATEGORIES[k])));
+    sel.value = a.cls || '';
+    sel.addEventListener('change', () => { const r = store.setClass(a.id, sel.value); if (!r.ok) toast(r.error, { kind: 'error' }); });
+    return h('div', { class: 'classify__row' },
+      h('div', { class: 'classify__name' }, a.name, a.ticker && a.ticker !== a.name ? h('span', { class: 'classify__tk' }, a.ticker) : null),
+      sel);
+  });
+  const sheet = openSheet({
+    title,
+    content: h('div', { class: 'form' },
+      h('div', { class: 'group group--form' }, rows),
+      h('p', { class: 'group-note' }, 'הסיווג משפיע רק על הגרפים והמסקנות, לא על השווי או הרווח. מספר נייר ישראלי לא מגלה אם זו קרן כספית, אג״ח או מניות, ולכן כדאי לבחור כאן. אפשר לחזור ל״אוטומטי״ בכל רגע.'),
+      button({ label: 'סיום', onClick: () => sheet.close() })),
+  });
+}
+
 export function openMonthlySheet(assetId) {
   const a = store.getAsset(assetId);
   if (!a) return;

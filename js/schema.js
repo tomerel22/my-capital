@@ -1,6 +1,7 @@
 // אימות וניקוי נתונים בטעינה מהאחסון ובייבוא קובץ גיבוי.
 // שום שדה לא נכנס לאפליקציה בלי בדיקת טיפוס, טווח ואורך.
 
+import { MANUAL_CATEGORIES } from './classify.js';
 import { ACCOUNT_KINDS, ASSET_TYPES, CURRENCIES, MAX_AMOUNT, TX_TYPES } from './finance.js';
 
 export const SCHEMA_VERSION = 1;
@@ -93,6 +94,7 @@ export function sanitizeData(raw) {
       updatedAt: ts(a.updatedAt ?? a.createdAt ?? Date.now(), 'תאריך עדכון'),
       balanceAt: ts(a.balanceAt ?? a.updatedAt ?? a.createdAt ?? Date.now(), 'תאריך יתרה'),
       monthly: cleanMonthly(a.monthly),
+      cls: typeof a.cls === 'string' && MANUAL_CATEGORIES.includes(a.cls) ? a.cls : '',
     });
   }
 

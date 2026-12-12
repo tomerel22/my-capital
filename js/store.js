@@ -4,6 +4,7 @@
 import { ASSET_TYPES, MAX_AMOUNT, buildTransaction, newId, validateAccountInput, validateAssetInput, validateRate, undoStatus } from './finance.js';
 import { emptyData, buildExport, parseBackup, sanitizeData } from './schema.js';
 import { buildDemoData } from './demo.js';
+import { MANUAL_CATEGORIES } from './classify.js';
 
 const DATA_KEY = 'mycapital.data.v1';
 const DEVICE_KEY = 'mycapital.device.v1';
@@ -316,6 +317,15 @@ export function applyMonthlyBuys(items) {
     }
   });
   return plans.reduce((n, p) => n + p.txs.length, 0);
+}
+
+/** סיווג ידני של נייר ('' = חזרה לסיווג אוטומטי) */
+export function setClass(assetId, cls) {
+  const a = getAsset(assetId);
+  if (!a || a.type !== 'stock') return { ok: false, error: 'לא רלוונטי לנכס הזה' };
+  if (cls && !MANUAL_CATEGORIES.includes(cls)) return { ok: false, error: 'סיווג לא מוכר' };
+  mutate(() => { a.cls = cls || ''; });
+  return { ok: true };
 }
 
 /** נכסים בלי כמות (קרנות, פנסיה) שהיתרה שלהם לא אומתה זמן רב */

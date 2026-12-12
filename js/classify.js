@@ -11,6 +11,7 @@ export const CATEGORIES = {
   sector: 'סקטורים',
   reit: 'נדל״ן',
   gold: 'זהב וסחורות',
+  moneymarket: 'קרנות כספיות',
   bonds: 'אג״ח',
   dividend: 'דיבידנדים וערך',
   single: 'מניות בודדות',
@@ -100,25 +101,63 @@ export function lookupInfo(asset) {
   return hit ? { ...hit, known: true } : null;
 }
 
-/** קטגוריית חשיפה של נכס */
-export function categoryOf(a) {
-  if (isFund(a)) return 'funds';
-  if (a.type === 'cash') return 'cash';
-  if (a.type === 'bond') return 'bonds';
-  if (a.type === 'crypto') return 'crypto';
+// ───────── סיווג חכם ─────────
+// סדר העדיפויות: בחירה ידנית של המשתמש ← קטלוג לפי סימול ← מילות מפתח בשם ← ניחוש (נייר ישראלי = לא מסווג, לא ״מניה ישראלית״).
+// קרן כספית, אג״ח או מחקה מדד אמריקאי שנסחרים בבורסת ת״א נושאים מספר נייר, ולכן המספר לבדו אינו אומר איזה נכס זה.
+
+const norm = (s) => String(s ?? '').toLowerCase().replace(/["״'׳`.\-_,()/\\\s]+/g, '');
+
+// [תבנית על שם מנורמל, קטגוריה, אזור (או null = לפי מטבע)]
+const NAME_RULES = [
+  [/כספית|כספי|moneymarket|cashfund|מקמ|ultrashort/, 'moneymarket', null],
+  [/אגח|bond|treasur|ממשלתי|קונצרני|תלבונד|fixedincome/, 'bonds', null],
+  [/זהב|gold/, 'gold', 'commodity'],
+  [/נדלן|reit|realestate/, 'reit', null],
+  [/נאסדק|nasdaq|ndx/, 'growth', 'us'],
+  [/sp500|s&p|אסאנדפי|dowjones|דאוג׳ונס|russell|רסל|ארהב|אמריקאי|usequity|ustotal/, 'broad', 'us'],
+  [/עולמי|msciworld|worldindex|acwi|allworld|כלהעולם/, 'global', 'world'],
+  [/מתעוררים|emerging|סין|china|הודו|india/, 'em', 'world'],
+  [/אירופה|europe|יפן|japan|stoxx|ללאארהב/, 'intl', 'world'],
+  [/תא(125|35|90|בנקים|נדלן|טק)|תלאביב|ישראל|israel|tase|ta125/, 'israel', 'il'],
+  [/דיבידנד|dividend/, 'dividend', null],
+  [/טכנולוגי|הייטק|tech|בינהמלאכותית|semiconduct|שבבים|אנרגיה|בריאות|healthcare|ביטחוני|פיננסים|סקטור/, 'sector', null],
+  [/small|חברותקטנות|רסל2000/, 'small', null],
+];
+
+const isNumericId = (t) => /^\d{4,9}$/.test(String(t ?? '').trim());
+const FIXED_REGION = { gold: 'commodity', crypto: 'crypto', funds: 'mixed', israel: 'il' };
+const byCurrency = (a) => (a.currency === 'ILS' ? 'il' : 'us');
+
+/** קטגוריות שמותר לבחור ידנית לנייר סחיר (מניה / קרן סל) */
+export const MANUAL_CATEGORIES = ['broad', 'growth', 'global', 'intl', 'em', 'small', 'sector', 'reit', 'dividend', 'single', 'israel', 'bonds', 'moneymarket', 'gold'];
+
+/** { cat, region, source: 'user' | 'catalog' | 'name' | 'type' | 'guess' } */
+export function resolve(a) {
+  if (a.type === 'hishtalmut' || a.type === 'pension') return { cat: 'funds', region: 'mixed', source: 'type' };
+  if (a.type === 'cash') return { cat: 'cash', region: byCurrency(a), source: 'type' };
+  if (a.type === 'bond') return { cat: 'bonds', region: byCurrency(a), source: 'type' };
+  if (a.type === 'crypto') return { cat: 'crypto', region: 'crypto', source: 'type' };
+  if (a.cls && CATEGORIES[a.cls]) {
+    const hint = NAME_RULES.find(([re, cat]) => cat === a.cls && re.test(norm(a.name)));
+    return { cat: a.cls, region: FIXED_REGION[a.cls] ?? hint?.[2] ?? byCurrency(a), source: 'user' };
+  }
   const info = lookupInfo(a);
-  if (info) return info.cat;
-  return /^\d{4,9}$/.test(a.ticker ?? '') ? 'israel' : 'other';
+  if (info) return { cat: info.cat, region: info.region, source: 'catalog' };
+  const hit = NAME_RULES.find(([re]) => re.test(norm(a.name)));
+  if (hit) return { cat: hit[1], region: hit[2] ?? byCurrency(a), source: 'name' };
+  return { cat: 'other', region: byCurrency(a), source: 'guess' };
 }
+
+/** קטגוריית חשיפה של נכס */
+export const categoryOf = (a) => resolve(a).cat;
 
 /** אזור חשיפה של נכס. נכסים שלא זוהו מסווגים לפי מטבע */
-export function regionOf(a) {
-  if (isFund(a)) return 'mixed';
-  if (a.type === 'crypto') return 'crypto';
-  const info = lookupInfo(a);
-  if (info) return info.region;
-  return a.currency === 'ILS' ? 'il' : 'us';
-}
+export const regionOf = (a) => resolve(a).region;
 
-/** האם הנכס סווג בקטלוג (או שסוגו מספיק כדי לדעת מה הוא) */
-export const isClassified = (a) => isFund(a) || a.type === 'cash' || a.type === 'bond' || a.type === 'crypto' || !!lookupInfo(a) || /^\d{4,9}$/.test(a.ticker ?? '');
+/** האם הסיווג מבוסס על מידע (ולא ניחוש) */
+export const isClassified = (a) => resolve(a).source !== 'guess';
+
+/** נייר סחיר שאפשר לסווג ידנית */
+export const isManualClassifiable = (a) => a.type === 'stock';
+
+export { isNumericId };
