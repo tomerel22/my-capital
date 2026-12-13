@@ -2,9 +2,9 @@ import { h, icon, toast } from '../ui.js';
 import * as store from '../store.js';
 import { ASSET_TYPES, TX_TYPES, assetMetrics, portfolioTotals, realizedFor, txTypesFor } from '../finance.js';
 import { fmtDate, fmtMoney, fmtPct, fmtQty, fmtWhen, daysSince } from '../format.js';
-import { CATEGORIES, REGIONS, lookupInfo } from '../classify.js';
+import { CATEGORIES, REGIONS, lookupInfo, resolve } from '../classify.js';
 import { assetAvatar, group, listRow, pnlClass, screen, section } from '../components.js';
-import { openEditAssetSheet, openMonthlySheet, openNewTxSheet, openTxDetailSheet } from '../sheets.js';
+import { openClassifySheet, openEditAssetSheet, openMonthlySheet, openNewTxSheet, openTxDetailSheet } from '../sheets.js';
 import { confirmDeleteAsset } from '../forms.js';
 import { navigate } from '../router.js';
 
@@ -78,6 +78,13 @@ export function renderAsset(id) {
       subtitle: a.monthly ? 'נרשמת אוטומטית לפי מחיר היום' : 'לא מוגדרת',
       trailing: a.monthly ? `${fmtMoney(a.monthly.amount, cur, { d: 0 })} · ב־${a.monthly.day} בחודש` : 'הגדרה',
       onClick: () => openMonthlySheet(a.id), chevron: true,
+    }));
+  }
+  if (a.type === 'stock') {
+    const c = resolve(a);
+    rows.push(listRow({
+      title: 'סיווג', subtitle: c.source === 'user' ? 'נבחר ידנית' : c.source === 'guess' ? 'לא זוהה, לחיצה לבחירה' : 'זוהה אוטומטית',
+      trailing: CATEGORIES[c.cat], onClick: () => openClassifySheet([a.id], { title: 'סיווג הנייר' }), chevron: true,
     }));
   }
   rows.push(stat(isFund ? 'יתרה עודכנה' : 'שווי עודכן', fmtWhen(isFund ? (a.balanceAt ?? a.updatedAt) : a.updatedAt)));

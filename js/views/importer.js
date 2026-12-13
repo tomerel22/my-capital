@@ -46,7 +46,7 @@ export function importForm({ onDone, onNeedAccount }) {
 
   function showRows(parsed, cur, skipped, emptyMsg) {
     rows = parsed.map((r) => ({
-      ticker: r.ticker, qtyRaw: r.quantity ? String(r.quantity) : '', priceRaw: r.price ? String(r.price) : '', skip: false, investedRaw: '', nameRaw: '', cur: r.currency ?? null,
+      ticker: r.ticker, qtyRaw: r.quantity ? String(r.quantity) : '', priceRaw: r.price ? String(r.price) : '', skip: false, investedRaw: '', nameRaw: r.name ?? '', cur: r.currency ?? null,
     }));
     if (cur) { currency = cur; curSeg.set(currency); }
     results.replaceChildren();

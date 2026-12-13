@@ -4,6 +4,7 @@
 import { ASSET_TYPES, MAX_AMOUNT, buildTransaction, newId, validateAccountInput, validateAssetInput, validateRate, undoStatus } from './finance.js';
 import { emptyData, buildExport, parseBackup, sanitizeData } from './schema.js';
 import { buildDemoData } from './demo.js';
+import { MANUAL_CATEGORIES } from './classify.js';
 
 const DATA_KEY = 'mycapital.data.v1';
 const DEVICE_KEY = 'mycapital.device.v1';
@@ -166,7 +167,9 @@ export function importHoldings({ accountId, currency, type, rows }) {
     const existing = data.assets.find((a) => a.accountId === accountId && a.ticker && a.ticker === r.ticker);
     const invested = Number.isFinite(r.invested) ? r.invested : null;
     if (existing) {
-      const v = validateAssetInput({ ...existing, quantity: r.quantity, value: r.value, invested: invested ?? existing.invested }, data.accounts);
+      // נייר שנוסף בלי שם (השם הוא המספר) מקבל את השם שזוהה מהצילום
+      const name = r.name && (!existing.name || existing.name === existing.ticker) ? r.name : existing.name;
+      const v = validateAssetInput({ ...existing, name, quantity: r.quantity, value: r.value, invested: invested ?? existing.invested }, data.accounts);
       if (!v.ok) return { ok: false, error: `${r.ticker}: ${Object.values(v.errors)[0]}` };
       next.push({ existing, patch: v.value });
     } else {
@@ -316,6 +319,15 @@ export function applyMonthlyBuys(items) {
     }
   });
   return plans.reduce((n, p) => n + p.txs.length, 0);
+}
+
+/** סיווג ידני של נייר ('' = חזרה לסיווג אוטומטי) */
+export function setClass(assetId, cls) {
+  const a = getAsset(assetId);
+  if (!a || a.type !== 'stock') return { ok: false, error: 'לא רלוונטי לנכס הזה' };
+  if (cls && !MANUAL_CATEGORIES.includes(cls)) return { ok: false, error: 'סיווג לא מוכר' };
+  mutate(() => { a.cls = cls || ''; });
+  return { ok: true };
 }
 
 /** נכסים בלי כמות (קרנות, פנסיה) שהיתרה שלהם לא אומתה זמן רב */

@@ -729,3 +729,8 @@ body.is-covered::after { content: ""; position: fixed; inset: 0; z-index: 90; ba
 .cta__title { font-size: 17px; font-weight: 600; }
 .cta__sub { font-size: 13.5px; color: var(--text-2); }
 .card--chart .strip { align-self: stretch; width: 100%; height: 14px; border-radius: 7px; margin: 8px 0 14px; }
+.classify__row { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.classify__row + .classify__row { border-top: 0.5px solid var(--line); }
+.classify__name { font-size: 16px; font-weight: 500; display: flex; gap: 8px; align-items: baseline; }
+.classify__tk { font-size: 13px; color: var(--text-2); direction: ltr; }
+.classify__sel { width: 100%; }

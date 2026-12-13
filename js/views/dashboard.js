@@ -4,7 +4,8 @@ import { ACCOUNT_KINDS, ASSET_TYPES, TX_TYPES, breakdown, portfolioTotals } from
 import { fmtDateShort, fmtMoney, fmtPct, fmtWhen } from '../format.js';
 import { donut, strip, bar } from '../charts.js';
 import { emptyState, group, listRow, noteCard, pnlClass, screen, section } from '../components.js';
-import { openRateSheet, openNewTxSheet } from '../sheets.js';
+import { openRateSheet, openNewTxSheet, openClassifySheet } from '../sheets.js';
+import { isClassified } from '../classify.js';
 import { accountAvatar } from '../institutions.js';
 import { navigate, rerender } from '../router.js';
 import { doExport, isStandalone } from '../backup.js';
@@ -161,7 +162,8 @@ export function renderDashboard() {
     children.push(section('מסקנות על התיק', h('div', { class: 'insights' },
       insights.slice(0, 8).map((i) => h('div', { class: `insight insight--${i.tone}` },
         h('span', { class: 'insight__ic', 'aria-hidden': 'true' }, icon(i.tone === 'warn' ? 'alert' : i.tone === 'good' ? 'check' : 'info', 18)),
-        h('div', { class: 'insight__body' }, h('div', { class: 'insight__title' }, i.title), h('p', { class: 'insight__text' }, i.text)))),
+        h('div', { class: 'insight__body' }, h('div', { class: 'insight__title' }, i.title), h('p', { class: 'insight__text' }, i.text),
+          i.action === 'classify' ? h('button', { class: 'btn btn--secondary btn--small', type: 'button', onclick: () => openClassifySheet(assets.filter((a) => a.type === 'stock' && !isClassified(a)).map((a) => a.id), { title: 'ניירות לא מסווגים' }) }, 'סיווג עכשיו') : null))),
       h('p', { class: 'foot' }, 'המסקנות מחושבות במכשיר לפי כללים כלליים והרכב התיק בלבד. הן אינן ייעוץ השקעות ואינן מתחשבות במטרות, בגיל או בצרכים שלך.'))));
   }
 
